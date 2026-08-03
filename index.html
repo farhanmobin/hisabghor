@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>হিসাবঘর — হিসাববিজ্ঞান ক্যালকুলেটর</title>
+
+<!-- বাংলা ফন্ট: হেডিং-এর জন্য সেরিফ, লেখার জন্য সান্স, সংখ্যার জন্য মনোস্পেস -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Bangla&family=Hind+Siliguri:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="site">
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark">⚖</span>
+      <h1>হিসাবঘর</h1>
+    </div>
+  </header>
+
+  <!--
+    ভবিষ্যতে নতুন ফিচার/ক্যালকুলেটর যোগ করার নিয়ম:
+    ১) নিচে একটি নতুন <button class="tab" data-tool="XYZ"> যোগ করো
+    ২) একটি নতুন <section class="tool-panel" data-panel="XYZ"> যোগ করো (নিচের প্যাটার্ন অনুসরণ করে)
+    ৩) নিচের JS-এ TOOLS অবজেক্টে "XYZ" এর জন্য init() ফাংশন যোগ করো
+    এতে পুরনো কোড না ভেঙেই নতুন ক্যালকুলেটর যোগ করা যাবে।
+  -->
+  <nav class="tool-tabs">
+    <button class="tab active" data-tool="equation">হিসাব সমীকরণ</button>
+    <button class="tab" data-tool="journal">জার্নাল এন্ট্রি</button>
+    <button class="tab disabled" disabled>অনুপাত বিশ্লেষণ <span class="soon">শীঘ্রই</span></button>
+  </nav>
+
+  <section class="tool-panel" data-panel="equation">
+
+    <div class="equation-row">
+      <div class="term" data-term="assets">
+        <label for="assets">সম্পদ (Assets)</label>
+        <span class="unit-note">টাকায় লিখুন</span>
+        <input type="number" id="assets" inputmode="decimal" placeholder="০">
+      </div>
+      <span class="operator">=</span>
+      <div class="term" data-term="liabilities">
+        <label for="liabilities">দায় (Liabilities)</label>
+        <span class="unit-note">টাকায় লিখুন</span>
+        <input type="number" id="liabilities" inputmode="decimal" placeholder="০">
+      </div>
+      <span class="operator">+</span>
+      <div class="term" data-term="equity">
+        <label for="equity">মালিকানা স্বত্ব (Equity)</label>
+        <span class="unit-note">টাকায় লিখুন</span>
+        <input type="number" id="equity" inputmode="decimal" placeholder="০">
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="calcBtn" class="btn-primary">হিসাব করো</button>
+      <button id="clearBtn" class="btn-secondary">মুছে ফেলো</button>
+    </div>
+
+    <div class="result-banner" id="resultBanner" hidden></div>
+
+    <div class="scale-wrap">
+      <svg id="scaleSvg" viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg">
+        <!-- ভিত্তি -->
+        <rect x="105" y="108" width="10" height="14" rx="2" fill="var(--ink-soft)"/>
+        <rect x="80" y="118" width="60" height="8" rx="2" fill="var(--ink-soft)"/>
+        <!-- স্তম্ভ -->
+        <rect x="107" y="46" width="6" height="64" fill="var(--ink-soft)"/>
+        <!-- দণ্ড (beam) - এটি ঘুরবে -->
+        <g class="beam" id="beam">
+          <rect x="30" y="43" width="160" height="6" rx="3" fill="var(--brass)"/>
+          <circle cx="110" cy="46" r="7" fill="var(--brass-dark)"/>
+          <!-- বাম পাল্লা (সম্পদ) -->
+          <line x1="35" y1="46" x2="35" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+          <line x1="55" y1="46" x2="55" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+          <path id="panLeft" class="pan-fill" d="M28 78 Q45 96 62 78 Z" fill="var(--ledger-green)"/>
+          <!-- ডান পাল্লা (দায়+স্বত্ব) -->
+          <line x1="165" y1="46" x2="165" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+          <line x1="185" y1="46" x2="185" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+          <path id="panRight" class="pan-fill" d="M158 78 Q175 96 192 78 Z" fill="var(--ledger-green)"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="ledger-history">
+      <button id="historyToggle" class="history-toggle" aria-expanded="false">
+        <span>History</span>
+        <span id="historyArrow" class="h-arrow">▾</span>
+      </button>
+      <div id="historyList" class="history-list" hidden>
+        <p class="empty-note">এখনো কোনো হিসাব করা হয়নি।</p>
+      </div>
+    </div>
+
+  </section>
+
+  <section class="tool-panel" data-panel="journal" hidden>
+
+    <div class="journal-input-row">
+      <label for="journalText">লেনদেনের বিবরণ লিখো</label>
+      <textarea id="journalText" rows="2" placeholder="যেমনঃ নগদে পণ্য ক্রয় করা হলো"></textarea>
+    </div>
+
+    <div class="term journal-amount">
+      <label for="journalAmount">পরিমাণ</label>
+      <span class="unit-note">টাকায় লিখুন</span>
+      <input type="number" id="journalAmount" inputmode="decimal" placeholder="০">
+    </div>
+
+    <div class="actions">
+      <button id="journalBtn" class="btn-primary">জার্নাল দেখাও</button>
+      <button id="journalClearBtn" class="btn-secondary">মুছে ফেলো</button>
+    </div>
+
+    <div id="journalResult" class="journal-result" hidden></div>
+
+    <div class="journal-examples">
+      <p class="examples-label">দ্রুত বেছে নাও:</p>
+      <div class="chip-row" id="journalChips"></div>
+    </div>
+
+  </section>
+    <a class="feedback-link" href="mailto:attarimobin94@gmail.com?subject=হিসাবঘর%20-%20মতামত" target="_blank" rel="noopener">মতামত/পরামর্শ পাঠাও ✉️</a>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+
+</body>
+</html>
