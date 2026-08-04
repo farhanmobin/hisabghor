@@ -41,7 +41,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -66,7 +66,7 @@
     beamEl.style.transform = 'rotate(' + angle + 'deg)';
     var balanced = Math.abs(diff) < 0.005;
     if(panLeft) panLeft.setAttribute('fill', balanced ? 'var(--green-ok)' : (diff > 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
-    if(panRight) panRight.setAttribute('fill', balanced ? 'var(--green-ok)' : (diff < 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
+    if(panRight) panRight.setAttribute('fill', balanced ? 'var(--red-ink)' : (diff < 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
   }
 
   // ==========================================
@@ -263,6 +263,29 @@
   var PURCHASE_KEYWORDS = ['পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'ক্রয়', 'purchase', 'purchased goods', 'bought goods'];
   var SALES_KEYWORDS = ['পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'বিক্রয়', 'sale', 'sales', 'sold goods'];
 
+  // Helper dedicated to extracting party names for Sale transactions
+  function extractSalePartyName(text) {
+    var rels = ['নিকট', 'কাছে', 'বরাবর', 'to'];
+    var cleanText = text.trim();
+
+    for (var i = 0; i < rels.length; i++) {
+      var rel = rels[i];
+      // Search for relation word as word boundary/separated token
+      var pattern = new RegExp('(?:^|\\s+)(.+?)\\s+' + rel + '(?:\\s+|$)', 'i');
+      var match = cleanText.match(pattern);
+      if (match && match[1]) {
+        var words = match[1].trim().split(/\s+/);
+        var rawName = words[words.length - 1];
+        var candidate = rawName.replace(/(ের|এর)$/, '').trim();
+        var stopWords = ['পণ্য', 'মাল', 'দ্রব্য', 'নগদে', 'ধারে', 'বাকিতে', 'cash', 'credit', 'goods', 'sold'];
+        if (candidate && !stopWords.includes(candidate.toLowerCase())) {
+          return candidate.charAt(0).toUpperCase() + candidate.slice(1);
+        }
+      }
+    }
+    return null;
+  }
+
   var JOURNAL_RULES = [
     // ১. ক্যাপিটাল / মূলধন (Compound Entry Support)
     {
@@ -329,38 +352,51 @@
         };
       }
     },
-    // ৪. পণ্য বিক্রয় / Sales
+    // ৪. পণ্য বিক্রয় / Sales (UPDATED SALE PARSER ONLY)
     {
       keywords: SALES_KEYWORDS,
       build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
-          var cr = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : 'নগদ হিসাব (Cash A/C)';
+          var crReturn = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : 'নগদ হিসাব (Cash A/C)';
           return {
             debits: [{ account: 'বিক্রয় ফেরত হিসাব (Sales Return A/C)', amount: fallbackAmt }],
-            credit: cr,
+            credit: crReturn,
             creditAmount: fallbackAmt,
             note: 'Being goods returned by customer.',
             narration: '(Being goods returned by customer.)'
           };
         }
 
-        var party = extractPartyName(text);
-        var m = getMode(text);
-        var dr = 'নগদ হিসাব (Cash A/C)';
+        var isCashSale = hasWord(text, ['নগদে', 'cash']);
+        var partyName = extractSalePartyName(text);
 
-        if(!party.isCash && (party.name || m.key === 'credit')) {
-          dr = party.name ? (party.name + ' হিসাব (' + party.name + ' A/C)') : 'দেনাদার হিসাব (Accounts Receivable A/C)';
-        } else if(party.isCash && m.key === 'bank') {
-          dr = m.name;
+        if (isCashSale) {
+          return {
+            debits: [{ account: 'Cash A/C', amount: fallbackAmt }],
+            credit: 'Sales A/C',
+            creditAmount: fallbackAmt,
+            note: 'Being goods sold for cash.',
+            narration: '(Being goods sold for cash.)'
+          };
+        } else if (partyName) {
+          return {
+            debits: [{ account: partyName + ' A/C', amount: fallbackAmt }],
+            credit: 'Sales A/C',
+            creditAmount: fallbackAmt,
+            note: 'Being goods sold on credit to ' + partyName + '.',
+            narration: '(Being goods sold on credit to ' + partyName + '.)'
+          };
+        } else {
+          var m = getMode(text);
+          var dr = m.key === 'credit' ? 'Accounts Receivable A/C' : (m.key === 'bank' ? m.name : 'Cash A/C');
+          return {
+            debits: [{ account: dr, amount: fallbackAmt }],
+            credit: 'Sales A/C',
+            creditAmount: fallbackAmt,
+            note: 'Being goods sold.',
+            narration: '(Being goods sold.)'
+          };
         }
-
-        return {
-          debits: [{ account: dr, amount: fallbackAmt }],
-          credit: 'বিক্রয় হিসাব (Sales A/C)',
-          creditAmount: fallbackAmt,
-          note: 'Being goods sold.',
-          narration: '(Being goods sold.)'
-        };
       }
     },
     // ৫. আসবাবপত্র / Furniture
