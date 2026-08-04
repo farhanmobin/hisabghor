@@ -159,7 +159,6 @@
   // ৫. ডিকশনারি ও রুল ইঞ্জিন (Journal Entry Engine)
   // ==========================================
 
-  // বাংলা ও ইংরেজি শব্দকোষ (Dictionary mapping)
   var DICT = {
     bank: ['ব্যাংক', 'bank', 'check', 'cheque', 'বিকাশ', 'bkash', 'nagad'],
     credit: ['ধারে', 'বাকিতে', 'credit', 'on account', 'on credit'],
@@ -184,7 +183,42 @@
     return { key: 'cash', name: 'নগদ হিসাব (Cash A/C)' };
   }
 
-  // বিভিন্ন এসেট ও তার সাথে সম্পর্কিত সংখ্যা এক্সট্রাক্ট করার হেলপার
+  // Relationship keywords for detecting counterparty / person names
+  var REL_WORDS = ['নিকট হতে', 'কাছ থেকে', 'নিকট', 'হতে', 'বরাবর', 'from', 'to'];
+
+  function extractPartyName(text) {
+    var isCash = hasWord(text, DICT.cash) || hasWord(text, DICT.bank);
+    var cleanText = text.trim();
+
+    // Check relationship keywords
+    for (var i = 0; i < REL_WORDS.length; i++) {
+      var rel = REL_WORDS[i];
+      var idx = cleanText.toLowerCase().indexOf(rel.toLowerCase());
+      if (idx > 0) {
+        var prefix = cleanText.substring(0, idx).trim();
+        var words = prefix.split(/\s+/);
+        if (words.length > 0) {
+          var rawName = words[words.length - 1];
+          var candidate = rawName.replace(/(ের|এর)$/, '').trim();
+          var stopWords = ['পণ্য', 'মাল', 'দ্রব্য', 'নগদে', 'ধারে', 'বাকিতে', 'cash', 'credit'];
+          if (candidate && !stopWords.includes(candidate.toLowerCase())) {
+            var formatted = candidate.charAt(0).toUpperCase() + candidate.slice(1);
+            return { name: formatted, isCash: isCash };
+          }
+        }
+      }
+    }
+
+    // English "from [Name]" / "to [Name]"
+    var engMatch = cleanText.match(/(?:from|to)\s+([A-Za-z0-9]+)/i);
+    if (engMatch && engMatch[1]) {
+      var name = engMatch[1].charAt(0).toUpperCase() + engMatch[1].slice(1).toLowerCase();
+      return { name: name, isCash: isCash };
+    }
+
+    return { name: null, isCash: isCash };
+  }
+
   function extractMultipleAssets(text, fallbackAmt) {
     var assets = [
       { name: 'নগদ হিসাব (Cash A/C)', keys: ['cash', 'নগদ'] },
@@ -204,14 +238,12 @@
         var pattern = new RegExp(key + '(?:\\s+Tk\\.?|\\s+টাকা|\\s*:)?\\s*(\\d+(?:\\.\\d+)?)', 'i');
         var match = textNormalized.match(pattern);
         if(!match) {
-          // বিপরীত প্যাটার্ন: "500000 cash" বা "৫০০০০০ টাকা নগদ"
           var revPattern = new RegExp('(\\d+(?:\\.\\d+)?)\\s*(?:Tk\\.?|টাকা)?\\s*' + key, 'i');
           match = textNormalized.match(revPattern);
         }
 
         if(match) {
           var val = parseFloat(match[1]);
-          // ডুপ্লিকেট অ্যাকাউন্ট চেক
           if(!foundDebits.some(function(d){ return d.account === asset.name; })) {
             foundDebits.push({ account: asset.name, amount: val });
           }
@@ -228,7 +260,9 @@
     return foundDebits;
   }
 
-  // ৫০+ অ্যাকাউন্টিং লেনদেন রুলসেট (HSC, BBA, BBS Support)
+  var PURCHASE_KEYWORDS = ['পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'ক্রয়', 'purchase', 'purchased goods', 'bought goods'];
+  var SALES_KEYWORDS = ['পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'বিক্রয়', 'sale', 'sales', 'sold goods'];
+
   var JOURNAL_RULES = [
     // ১. ক্যাপিটাল / মূলধন (Compound Entry Support)
     {
@@ -263,7 +297,7 @@
     },
     // ৩. পণ্য ক্রয় / Purchase
     {
-      keywords: ['পণ্য ক্রয়', 'ক্রয়', 'purchase', 'purchased goods', 'bought goods'],
+      keywords: PURCHASE_KEYWORDS,
       build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
           var dr = hasWord(text, DICT.credit) ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : 'নগদ হিসাব (Cash A/C)';
@@ -275,8 +309,17 @@
             narration: '(Being goods returned to supplier.)'
           };
         }
+
+        var party = extractPartyName(text);
         var m = getMode(text);
-        var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
+        var cr = 'নগদ হিসাব (Cash A/C)';
+
+        if(!party.isCash && (party.name || m.key === 'credit')) {
+          cr = party.name ? (party.name + ' হিসাব (' + party.name + ' A/C)') : 'পাওনাদার হিসাব (Accounts Payable A/C)';
+        } else if(party.isCash && m.key === 'bank') {
+          cr = m.name;
+        }
+
         return {
           debits: [{ account: 'ক্রয় হিসাব (Purchase A/C)', amount: fallbackAmt }],
           credit: cr,
@@ -288,7 +331,7 @@
     },
     // ৪. পণ্য বিক্রয় / Sales
     {
-      keywords: ['পণ্য বিক্রয়', 'বিক্রয়', 'sale', 'sales', 'sold goods'],
+      keywords: SALES_KEYWORDS,
       build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
           var cr = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : 'নগদ হিসাব (Cash A/C)';
@@ -300,8 +343,17 @@
             narration: '(Being goods returned by customer.)'
           };
         }
+
+        var party = extractPartyName(text);
         var m = getMode(text);
-        var dr = m.key === 'credit' ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : m.name;
+        var dr = 'নগদ হিসাব (Cash A/C)';
+
+        if(!party.isCash && (party.name || m.key === 'credit')) {
+          dr = party.name ? (party.name + ' হিসাব (' + party.name + ' A/C)') : 'দেনাদার হিসাব (Accounts Receivable A/C)';
+        } else if(party.isCash && m.key === 'bank') {
+          dr = m.name;
+        }
+
         return {
           debits: [{ account: dr, amount: fallbackAmt }],
           credit: 'বিক্রয় হিসাব (Sales A/C)',
@@ -619,7 +671,7 @@
     journalResultEl.hidden = false;
     journalResultEl.className = 'journal-result';
 
-    // ১ বা একাধিক ডেবিট রেন্ডার করার জন্য ডায়নামিক HTML এইচটিএমএল স্ট্রাকচার
+    // ALWAYS render Debits first, followed by Credit below
     var debitsHTML = entry.debits.map(function(d){
       return '' +
         '<div class="journal-row journal-debit">' +
@@ -631,8 +683,8 @@
 
     var creditHTML = '' +
       '<div class="journal-row journal-credit">' +
-        '<span class="j-to">Cr.</span>' +
         '<span class="j-account">' + entry.credit + '</span>' +
+        '<span class="j-to">Cr.</span>' +
         '<span class="j-amt">৳ ' + fmt(entry.creditAmount) + '</span>' +
       '</div>';
 
@@ -687,20 +739,18 @@
   // কুইক এক্সাম্পল চিপস (Quick Examples)
   var JOURNAL_EXAMPLES = [
     'Mr. Hafiz invested cash Tk. 500000 and building Tk. 200000 into the business.',
-    'নগদে পণ্য ক্রয় ১০০০ টাকা',
+    'মবিনের নিকট হতে পণ্য ক্রয় ১০০০ টাকা',
+    'করিমের নিকট পণ্য বিক্রয় ৩০০০ টাকা',
+    'নগদে পণ্য বিক্রয় ২০০০ টাকা',
     'Cash purchase 1000',
-    'ধারে পণ্য বিক্রয় ২০০০ টাকা',
-    'Credit sale 2000',
     'বেতন প্রদান ৫০০০ টাকা',
-    'Salary paid 5000',
     'আসবাবপত্র ক্রয় ১০০০০ টাকা',
-    'Furniture purchased 10000',
-    'ব্যাংকে জমা ৫০০০ টাকা',
-    'Deposited into bank 5000'
+    'ব্যাংকে জমা ৫০০০ টাকা'
   ];
 
   var chipRow = document.getElementById('journalChips');
   if(chipRow){
+    chipRow.innerHTML = '';
     JOURNAL_EXAMPLES.forEach(function(ex){
       var chip = document.createElement('button');
       chip.type = 'button';
