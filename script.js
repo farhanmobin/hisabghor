@@ -184,169 +184,352 @@
     return { key: 'cash', name: 'নগদ হিসাব (Cash A/C)' };
   }
 
+  // বিভিন্ন এসেট ও তার সাথে সম্পর্কিত সংখ্যা এক্সট্রাক্ট করার হেলপার
+  function extractMultipleAssets(text, fallbackAmt) {
+    var assets = [
+      { name: 'নগদ হিসাব (Cash A/C)', keys: ['cash', 'নগদ'] },
+      { name: 'ব্যাংক হিসাব (Bank A/C)', keys: ['bank', 'ব্যাংক', 'cheque', 'check'] },
+      { name: 'বিল্ডিং/দালানকোঠা হিসাব (Building A/C)', keys: ['building', 'বিল্ডিং', 'দালানকোঠা', 'ভবন'] },
+      { name: 'যন্ত্রপাতি হিসাব (Equipment A/C)', keys: ['equipment', 'machinery', 'যন্ত্রপাতি', 'কম্পিউটার'] },
+      { name: 'আসবাবপত্র হিসাব (Furniture A/C)', keys: ['furniture', 'আসবাবপত্র'] },
+      { name: 'সাপ্লাইজ হিসাব (Supplies A/C)', keys: ['supplies', 'সাপ্লাইজ'] },
+      { name: 'জমি হিসাব (Land A/C)', keys: ['land', 'জমি'] }
+    ];
+
+    var textNormalized = bnToEnDigits(text).replace(/,/g, '');
+    var foundDebits = [];
+
+    assets.forEach(function(asset) {
+      asset.keys.forEach(function(key) {
+        var pattern = new RegExp(key + '(?:\\s+Tk\\.?|\\s+টাকা|\\s*:)?\\s*(\\d+(?:\\.\\d+)?)', 'i');
+        var match = textNormalized.match(pattern);
+        if(!match) {
+          // বিপরীত প্যাটার্ন: "500000 cash" বা "৫০০০০০ টাকা নগদ"
+          var revPattern = new RegExp('(\\d+(?:\\.\\d+)?)\\s*(?:Tk\\.?|টাকা)?\\s*' + key, 'i');
+          match = textNormalized.match(revPattern);
+        }
+
+        if(match) {
+          var val = parseFloat(match[1]);
+          // ডুপ্লিকেট অ্যাকাউন্ট চেক
+          if(!foundDebits.some(function(d){ return d.account === asset.name; })) {
+            foundDebits.push({ account: asset.name, amount: val });
+          }
+        }
+      });
+    });
+
+    if(foundDebits.length === 0) {
+      var m = getMode(text);
+      var defaultDr = m.key === 'bank' ? m.name : 'নগদ হিসাব (Cash A/C)';
+      foundDebits.push({ account: defaultDr, amount: fallbackAmt });
+    }
+
+    return foundDebits;
+  }
+
   // ৫০+ অ্যাকাউন্টিং লেনদেন রুলসেট (HSC, BBA, BBS Support)
   var JOURNAL_RULES = [
-    // ১. ক্যাপিটাল / মূলধন
+    // ১. ক্যাপিটাল / মূলধন (Compound Entry Support)
     {
       keywords: ['মূলধন', 'ক্যাপিটাল', 'capital', 'invested', 'started business', 'বিনিয়োগ', 'ব্যবসা শুরু'],
-      build: function(text){
-        var m = getMode(text);
-        var dr = m.key === 'bank' ? m.name : 'নগদ হিসাব (Cash A/C)';
-        return { debit: dr, credit: 'মূলধন হিসাব (Capital A/C)', note: 'Being capital invested in business.', narration: '(Being capital invested into the business.)' };
+      build: function(text, fallbackAmt){
+        var debits = extractMultipleAssets(text, fallbackAmt);
+        var totalAmt = debits.reduce(function(sum, d){ return sum + d.amount; }, 0);
+
+        return {
+          debits: debits,
+          credit: 'মূলধন হিসাব (Capital A/C)',
+          creditAmount: totalAmt,
+          note: 'Being capital invested into the business.',
+          narration: '(Being capital invested into the business.)'
+        };
       }
     },
     // ২. উত্তোলন / Drawings
     {
       keywords: ['উত্তোলন', 'drawing', 'drawings', 'withdrew', 'personal use', 'ব্যক্তিগত'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'bank' ? m.name : 'নগদ হিসাব (Cash A/C)';
-        return { debit: 'উত্তোলন হিসাব (Drawings A/C)', credit: cr, note: 'Being cash/bank withdrawn for personal use.', narration: '(Being cash withdrawn for personal use.)' };
+        return {
+          debits: [{ account: 'উত্তোলন হিসাব (Drawings A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being cash/bank withdrawn for personal use.',
+          narration: '(Being cash withdrawn for personal use.)'
+        };
       }
     },
     // ৩. পণ্য ক্রয় / Purchase
     {
       keywords: ['পণ্য ক্রয়', 'ক্রয়', 'purchase', 'purchased goods', 'bought goods'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
           var dr = hasWord(text, DICT.credit) ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : 'নগদ হিসাব (Cash A/C)';
-          return { debit: dr, credit: 'ক্রয় ফেরত হিসাব (Purchase Return A/C)', note: 'Being goods returned to supplier.', narration: '(Being goods returned to supplier.)' };
+          return {
+            debits: [{ account: dr, amount: fallbackAmt }],
+            credit: 'ক্রয় ফেরত হিসাব (Purchase Return A/C)',
+            creditAmount: fallbackAmt,
+            note: 'Being goods returned to supplier.',
+            narration: '(Being goods returned to supplier.)'
+          };
         }
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
-        return { debit: 'ক্রয় হিসাব (Purchase A/C)', credit: cr, note: 'Being goods purchased.', narration: '(Being goods purchased.)' };
+        return {
+          debits: [{ account: 'ক্রয় হিসাব (Purchase A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being goods purchased.',
+          narration: '(Being goods purchased.)'
+        };
       }
     },
     // ৪. পণ্য বিক্রয় / Sales
     {
       keywords: ['পণ্য বিক্রয়', 'বিক্রয়', 'sale', 'sales', 'sold goods'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
           var cr = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : 'নগদ হিসাব (Cash A/C)';
-          return { debit: 'বিক্রয় ফেরত হিসাব (Sales Return A/C)', credit: cr, note: 'Being goods returned by customer.', narration: '(Being goods returned by customer.)' };
+          return {
+            debits: [{ account: 'বিক্রয় ফেরত হিসাব (Sales Return A/C)', amount: fallbackAmt }],
+            credit: cr,
+            creditAmount: fallbackAmt,
+            note: 'Being goods returned by customer.',
+            narration: '(Being goods returned by customer.)'
+          };
         }
         var m = getMode(text);
         var dr = m.key === 'credit' ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : m.name;
-        return { debit: dr, credit: 'বিক্রয় হিসাব (Sales A/C)', note: 'Being goods sold.', narration: '(Being goods sold.)' };
+        return {
+          debits: [{ account: dr, amount: fallbackAmt }],
+          credit: 'বিক্রয় হিসাব (Sales A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being goods sold.',
+          narration: '(Being goods sold.)'
+        };
       }
     },
     // ৫. আসবাবপত্র / Furniture
     {
       keywords: ['আসবাবপত্র', 'furniture'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
-        return { debit: 'আসবাবপত্র হিসাব (Furniture A/C)', credit: cr, note: 'Being furniture purchased.', narration: '(Being furniture purchased.)' };
+        return {
+          debits: [{ account: 'আসবাবপত্র হিসাব (Furniture A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being furniture purchased.',
+          narration: '(Being furniture purchased.)'
+        };
       }
     },
     // ৬. যন্ত্রপাতি / Equipment / Machinery
     {
       keywords: ['যন্ত্রপাতি', 'কম্পিউটার', 'equipment', 'machinery', 'computer'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
-        return { debit: 'যন্ত্রপাতি হিসাব (Equipment A/C)', credit: cr, note: 'Being equipment purchased.', narration: '(Being equipment purchased.)' };
+        return {
+          debits: [{ account: 'যন্ত্রপাতি হিসাব (Equipment A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being equipment purchased.',
+          narration: '(Being equipment purchased.)'
+        };
       }
     },
     // ৭. জমি / দালানকোঠা / Land / Building
     {
       keywords: ['জমি', 'দালানকোঠা', 'ভবন', 'land', 'building'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
-        return { debit: 'জমি ও দালানকোঠা হিসাব (Land & Building A/C)', credit: cr, note: 'Being land/building acquired.', narration: '(Being land/building acquired.)' };
+        return {
+          debits: [{ account: 'জমি ও দালানকোঠা হিসাব (Land & Building A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being land/building acquired.',
+          narration: '(Being land/building acquired.)'
+        };
       }
     },
     // ৮. সাপ্লাইজ / Supplies
     {
       keywords: ['সাপ্লাইজ', 'supplies'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
-        return { debit: 'সাপ্লাইজ হিসাব (Supplies A/C)', credit: cr, note: 'Being supplies purchased.', narration: '(Being supplies purchased.)' };
+        return {
+          debits: [{ account: 'সাপ্লাইজ হিসাব (Supplies A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being supplies purchased.',
+          narration: '(Being supplies purchased.)'
+        };
       }
     },
     // ৯. ব্যাংকে জমা ও উত্তোলন / Bank transactions
     {
       keywords: ['ব্যাংকে জমা', 'deposited into bank', 'opened bank account', 'ব্যাংক অ্যাকাউন্ট'],
-      build: function(){
-        return { debit: 'ব্যাংক হিসাব (Bank A/C)', credit: 'নগদ হিসাব (Cash A/C)', note: 'Being cash deposited into bank.', narration: '(Being cash deposited into bank.)' };
+      build: function(text, fallbackAmt){
+        return {
+          debits: [{ account: 'ব্যাংক হিসাব (Bank A/C)', amount: fallbackAmt }],
+          credit: 'নগদ হিসাব (Cash A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being cash deposited into bank.',
+          narration: '(Being cash deposited into bank.)'
+        };
       }
     },
     {
       keywords: ['ব্যাংক হতে উত্তোলন', 'withdrew from bank', 'withdrawn from bank'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         if(hasWord(text, DICT.advance) || hasWord(text, ['ব্যক্তিগত', 'personal'])){
-          return { debit: 'উত্তোলন হিসাব (Drawings A/C)', credit: 'ব্যাংক হিসাব (Bank A/C)', note: 'Being money withdrawn from bank for personal use.', narration: '(Being money withdrawn from bank for personal use.)' };
+          return {
+            debits: [{ account: 'উত্তোলন হিসাব (Drawings A/C)', amount: fallbackAmt }],
+            credit: 'ব্যাংক হিসাব (Bank A/C)',
+            creditAmount: fallbackAmt,
+            note: 'Being money withdrawn from bank for personal use.',
+            narration: '(Being money withdrawn from bank for personal use.)'
+          };
         }
-        return { debit: 'নগদ হিসাব (Cash A/C)', credit: 'ব্যাংক হিসাব (Bank A/C)', note: 'Being cash withdrawn from bank for office use.', narration: '(Being cash withdrawn from bank for office use.)' };
+        return {
+          debits: [{ account: 'নগদ হিসাব (Cash A/C)', amount: fallbackAmt }],
+          credit: 'ব্যাংক হিসাব (Bank A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being cash withdrawn from bank for office use.',
+          narration: '(Being cash withdrawn from bank for office use.)'
+        };
       }
     },
     // ১০. ঋণগ্রহণ ও পরিশোধ / Loan
     {
       keywords: ['ঋণ', 'loan', 'borrowed'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         if(hasWord(text, DICT.paid) || hasWord(text, ['শোধ', 'পরিশোধ', 'repaid'])){
-          return { debit: 'ঋণ হিসাব (Loan A/C)', credit: m.name, note: 'Being loan repaid.', narration: '(Being loan repaid.)' };
+          return {
+            debits: [{ account: 'ঋণ হিসাব (Loan A/C)', amount: fallbackAmt }],
+            credit: m.name,
+            creditAmount: fallbackAmt,
+            note: 'Being loan repaid.',
+            narration: '(Being loan repaid.)'
+          };
         }
-        return { debit: m.name, credit: 'ঋণ হিসাব (Loan A/C)', note: 'Being loan taken.', narration: '(Being loan taken.)' };
+        return {
+          debits: [{ account: m.name, amount: fallbackAmt }],
+          credit: 'ঋণ হিসাব (Loan A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being loan taken.',
+          narration: '(Being loan taken.)'
+        };
       }
     },
     // ১১. দেনাদার হতে প্রাপ্তি / Collection from Debtors
     {
       keywords: ['দেনাদার', 'গ্রাহক', 'debtor', 'debtors', 'accounts receivable', 'customer'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
-        return { debit: m.name, credit: 'দেনাদার হিসাব (Accounts Receivable A/C)', note: 'Being amount received from customer.', narration: '(Being collection from accounts receivable.)' };
+        return {
+          debits: [{ account: m.name, amount: fallbackAmt }],
+          credit: 'দেনাদার হিসাব (Accounts Receivable A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being amount received from customer.',
+          narration: '(Being collection from accounts receivable.)'
+        };
       }
     },
     // ১২. পাওনাদারকে পরিশোধ / Payment to Creditors
     {
       keywords: ['পাওনাদার', 'সরবরাহকারী', 'creditor', 'creditors', 'accounts payable', 'supplier'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
-        return { debit: 'পাওনাদার হিসাব (Accounts Payable A/C)', credit: m.name, note: 'Being payment made to supplier.', narration: '(Being payment made to accounts payable.)' };
+        return {
+          debits: [{ account: 'পাওনাদার হিসাব (Accounts Payable A/C)', amount: fallbackAmt }],
+          credit: m.name,
+          creditAmount: fallbackAmt,
+          note: 'Being payment made to supplier.',
+          narration: '(Being payment made to accounts payable.)'
+        };
       }
     },
     // ১৩. কুঋণ ও অনাদায়ী দেনা / Bad Debts
     {
       keywords: ['কুঋণ', 'অনাদায়ী দেনা', 'bad debt', 'bad debts', 'uncollectible'],
-      build: function(){
-        return { debit: 'কুঋণ খরচ হিসাব (Bad Debts Expense A/C)', credit: 'দেনাদার হিসাব (Accounts Receivable A/C)', note: 'Being bad debt written off.', narration: '(Being bad debt written off.)' };
+      build: function(text, fallbackAmt){
+        return {
+          debits: [{ account: 'কুঋণ খরচ হিসাব (Bad Debts Expense A/C)', amount: fallbackAmt }],
+          credit: 'দেনাদার হিসাব (Accounts Receivable A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being bad debt written off.',
+          narration: '(Being bad debt written off.)'
+        };
       }
     },
     // ১৪. অবচয় / Depreciation
     {
       keywords: ['অবচয়', 'depreciation'],
-      build: function(){
-        return { debit: 'অবচয় খরচ হিসাব (Depreciation Expense A/C)', credit: 'পুঞ্জীভূত অবচয় হিসাব (Accumulated Depreciation A/C)', note: 'Being depreciation recorded.', narration: '(Being depreciation expense recorded.)' };
+      build: function(text, fallbackAmt){
+        return {
+          debits: [{ account: 'অবচয় খরচ হিসাব (Depreciation Expense A/C)', amount: fallbackAmt }],
+          credit: 'পুঞ্জীভূত অবচয় হিসাব (Accumulated Depreciation A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being depreciation recorded.',
+          narration: '(Being depreciation expense recorded.)'
+        };
       }
     },
     // ১৫. বীমা / Insurance
     {
       keywords: ['বীমা', 'বিমা', 'insurance'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         if(hasWord(text, DICT.advance)){
-          return { debit: 'অগ্রিম বীমা হিসাব (Prepaid Insurance A/C)', credit: m.name, note: 'Being prepaid insurance paid.', narration: '(Being prepaid insurance paid.)' };
+          return {
+            debits: [{ account: 'অগ্রিম বীমা হিসাব (Prepaid Insurance A/C)', amount: fallbackAmt }],
+            credit: m.name,
+            creditAmount: fallbackAmt,
+            note: 'Being prepaid insurance paid.',
+            narration: '(Being prepaid insurance paid.)'
+          };
         }
-        return { debit: 'বীমা খরচ হিসাব (Insurance Expense A/C)', credit: m.name, note: 'Being insurance paid.', narration: '(Being insurance expense paid.)' };
+        return {
+          debits: [{ account: 'বীমা খরচ হিসাব (Insurance Expense A/C)', amount: fallbackAmt }],
+          credit: m.name,
+          creditAmount: fallbackAmt,
+          note: 'Being insurance paid.',
+          narration: '(Being insurance expense paid.)'
+        };
       }
     },
     // ১৬. সেবা আয় / Service Revenue
     {
       keywords: ['সেবা আয়', 'সেবা প্রদান', 'service fee', 'service revenue', 'provided service', 'rendered service'],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var dr = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : m.name;
         if(hasWord(text, DICT.advance)){
-          return { debit: m.name, credit: 'অনুপার্জিত সেবা আয় হিসাব (Unearned Revenue A/C)', note: 'Being unearned revenue received in advance.', narration: '(Being revenue received in advance.)' };
+          return {
+            debits: [{ account: m.name, amount: fallbackAmt }],
+            credit: 'অনুপার্জিত সেবা আয় হিসাব (Unearned Revenue A/C)',
+            creditAmount: fallbackAmt,
+            note: 'Being unearned revenue received in advance.',
+            narration: '(Being revenue received in advance.)'
+          };
         }
-        return { debit: dr, credit: 'সেবা আয় হিসাব (Service Revenue A/C)', note: 'Being service rendered.', narration: '(Being service rendered for fee.)' };
+        return {
+          debits: [{ account: dr, amount: fallbackAmt }],
+          credit: 'সেবা আয় হিসাব (Service Revenue A/C)',
+          creditAmount: fallbackAmt,
+          note: 'Being service rendered.',
+          narration: '(Being service rendered for fee.)'
+        };
       }
     },
-    // ১৭. সাধারণ খরচসমূহ (Expenses: Salary, Rent, Wage, Utility, Ad, Freight, Stationery, Interest, Commission, Dividend, Tax)
+    // ১৭. সাধারণ খরচসমূহ (Expenses)
     {
       keywords: [
         'বেতন', 'salary', 'salaries',
@@ -361,11 +544,10 @@
         'মেরামত', 'repair', 'repairs', 'maintenance',
         'কর', 'tax', 'taxes'
       ],
-      build: function(text){
+      build: function(text, fallbackAmt){
         var m = getMode(text);
         var isReceived = hasWord(text, DICT.received) || hasWord(text, ['আয়', 'earning', 'earned']);
         
-        // খরচের নাম নির্ধারণ
         var expName = 'সাধারণ খরচ (Expense A/C)';
         if(hasWord(text, ['বেতন', 'salary', 'salaries'])) expName = 'বেতন খরচ হিসাব (Salary Expense A/C)';
         else if(hasWord(text, ['ভাড়া', 'rent'])) expName = isReceived ? 'ভাড়া আয় হিসাব (Rent Income A/C)' : 'ভাড়া খরচ হিসাব (Rent Expense A/C)';
@@ -380,18 +562,41 @@
         else if(hasWord(text, ['কর', 'tax', 'taxes'])) expName = 'কর খরচ হিসাব (Tax Expense A/C)';
 
         if(isReceived){
-          return { debit: m.name, credit: expName, note: 'Being income received.', narration: '(Being income received.)' };
+          return {
+            debits: [{ account: m.name, amount: fallbackAmt }],
+            credit: expName,
+            creditAmount: fallbackAmt,
+            note: 'Being income received.',
+            narration: '(Being income received.)'
+          };
         }
 
-        // বকেয়া/অনাদায়ী বা অগ্রিম হ্যান্ডলিং
         if(hasWord(text, DICT.outstanding)){
-          return { debit: expName, credit: 'বকেয়া খরচ হিসাব (Accrued Expense Payable A/C)', note: 'Being expense accrued but unpaid.', narration: '(Being expense accrued but unpaid.)' };
+          return {
+            debits: [{ account: expName, amount: fallbackAmt }],
+            credit: 'বকেয়া খরচ হিসাব (Accrued Expense Payable A/C)',
+            creditAmount: fallbackAmt,
+            note: 'Being expense accrued but unpaid.',
+            narration: '(Being expense accrued but unpaid.)'
+          };
         }
         if(hasWord(text, DICT.advance)){
-          return { debit: 'অগ্রিম খরচ হিসাব (Prepaid Expense A/C)', credit: m.name, note: 'Being expense paid in advance.', narration: '(Being expense paid in advance.)' };
+          return {
+            debits: [{ account: 'অগ্রিম খরচ হিসাব (Prepaid Expense A/C)', amount: fallbackAmt }],
+            credit: m.name,
+            creditAmount: fallbackAmt,
+            note: 'Being expense paid in advance.',
+            narration: '(Being expense paid in advance.)'
+          };
         }
 
-        return { debit: expName, credit: m.name, note: 'Being expense paid.', narration: '(Being expense paid.)' };
+        return {
+          debits: [{ account: expName, amount: fallbackAmt }],
+          credit: m.name,
+          creditAmount: fallbackAmt,
+          note: 'Being expense paid.',
+          narration: '(Being expense paid.)'
+        };
       }
     }
   ];
@@ -403,27 +608,38 @@
   var journalAmountEl = document.getElementById('journalAmount');
   var journalResultEl = document.getElementById('journalResult');
 
-  function renderJournal(entry, amount){
+  function renderJournal(entry){
     if(!entry){
       journalResultEl.hidden = false;
       journalResultEl.className = 'journal-result unmatched';
       journalResultEl.innerHTML = 'দুঃখিত, এই লেনদেনটি চেনা যায়নি। অনুগ্রহ করে স্পষ্টভাবে "নগদে", "ধারে", "ক্রয়", "বিক্রয়", "প্রদান" বা "Cash", "Purchase", "Paid" শব্দ ব্যবহার করুন।';
       return;
     }
+
     journalResultEl.hidden = false;
     journalResultEl.className = 'journal-result';
+
+    // ১ বা একাধিক ডেবিট রেন্ডার করার জন্য ডায়নামিক HTML এইচটিএমএল স্ট্রাকচার
+    var debitsHTML = entry.debits.map(function(d){
+      return '' +
+        '<div class="journal-row journal-debit">' +
+          '<span class="j-account">' + d.account + '</span>' +
+          '<span class="j-dr">Dr.</span>' +
+          '<span class="j-amt">৳ ' + fmt(d.amount) + '</span>' +
+        '</div>';
+    }).join('');
+
+    var creditHTML = '' +
+      '<div class="journal-row journal-credit">' +
+        '<span class="j-to">Cr.</span>' +
+        '<span class="j-account">' + entry.credit + '</span>' +
+        '<span class="j-amt">৳ ' + fmt(entry.creditAmount) + '</span>' +
+      '</div>';
+
     journalResultEl.innerHTML =
       '<div class="journal-entry">' +
-        '<div class="journal-row journal-debit">' +
-          '<span class="j-account">' + entry.debit + '</span>' +
-          '<span class="j-dr">Dr.</span>' +
-          '<span class="j-amt">৳ ' + fmt(amount) + '</span>' +
-        '</div>' +
-        '<div class="journal-row journal-credit">' +
-          '<span class="j-to">Cr.</span>' +
-          '<span class="j-account">' + entry.credit + '</span>' +
-          '<span class="j-amt">৳ ' + fmt(amount) + '</span>' +
-        '</div>' +
+        debitsHTML +
+        creditHTML +
       '</div>' +
       '<p class="journal-note"><strong>Narration:</strong> ' + entry.narration + '</p>';
   }
@@ -439,19 +655,18 @@
       return;
     }
 
-    // বিবরণী থেকে টাকা অটো-পার্স করা, না থাকলে ইনপুট বক্সের মান নেওয়া
     var extracted = extractAmount(text);
     var amt = !isNaN(amtInput) && amtInput > 0 ? amtInput : (extracted || 0);
 
     var entry = null;
     for(var i = 0; i < JOURNAL_RULES.length; i++){
       if(hasWord(text, JOURNAL_RULES[i].keywords)){
-        entry = JOURNAL_RULES[i].build(text);
+        entry = JOURNAL_RULES[i].build(text, amt);
         break;
       }
     }
 
-    renderJournal(entry, amt);
+    renderJournal(entry);
   }
 
   // ইভেন্ট লিসেনার সেটআপ
@@ -471,6 +686,7 @@
 
   // কুইক এক্সাম্পল চিপস (Quick Examples)
   var JOURNAL_EXAMPLES = [
+    'Mr. Hafiz invested cash Tk. 500000 and building Tk. 200000 into the business.',
     'নগদে পণ্য ক্রয় ১০০০ টাকা',
     'Cash purchase 1000',
     'ধারে পণ্য বিক্রয় ২০০০ টাকা',
@@ -480,9 +696,7 @@
     'আসবাবপত্র ক্রয় ১০০০০ টাকা',
     'Furniture purchased 10000',
     'ব্যাংকে জমা ৫০০০ টাকা',
-    'Deposited into bank 5000',
-    'মালিক নগদ মূলধন আনলেন ৫০০০০ টাকা',
-    'Owner invested cash 50000'
+    'Deposited into bank 5000'
   ];
 
   var chipRow = document.getElementById('journalChips');
