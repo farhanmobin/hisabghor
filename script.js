@@ -20,11 +20,29 @@
     });
   }
 
-  // টেক্সট থেকে প্রথম যেকোনো সংখ্যা (টাকা) বের করা
+  // টেক্সট থেকে প্রথম যেকোনো সংখ্যা (টাকা) বের করা (UPDATED TO IGNORE QUANTITY & FIND CURRENCY)
   function extractAmount(str){
-    var cleaned = bnToEnDigits(str).replace(/,/g, '');
-    var match = cleaned.match(/\d+(\.\d+)?/);
-    return match ? parseFloat(match[0]) : null;
+    var cleanText = bnToEnDigits(str);
+
+    // 1. Strip out quantities matching patterns like: ১০টি, 5 pcs, 10 units, ১০ কেজি, etc.
+    var qtyRegex = /\b\d+(\.\d+)?\s*(টি|pcs|piece|pieces|unit|units|কেজি|kg|বস্তা|বাক্স|carton|cartons|packet|packets|লিটার|liter|liters|ডজন|dozen)\b/gi;
+    var textWithoutQty = cleanText.replace(qtyRegex, '');
+
+    // 2. Look specifically for numbers tied to currency markers (টাকা, Tk, ৳, BDT)
+    var currRegex = /(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)/i;
+    var matchCurr = textWithoutQty.match(currRegex);
+    if (matchCurr) {
+      var val = matchCurr[1] || matchCurr[2];
+      if (val) return parseFloat(val);
+    }
+
+    // 3. Fallback: Take the first remaining number after stripping quantities
+    var matchRemaining = textWithoutQty.match(/\d+(\.\d+)?/);
+    if (matchRemaining) {
+      return parseFloat(matchRemaining[0]);
+    }
+
+    return null;
   }
 
   // ==========================================
@@ -264,11 +282,22 @@
   var SALES_KEYWORDS = ['বিক্রয়', 'বিক্রি', 'sold', 'sale', 'sales', 'পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'sold goods'];
   var PURCHASE_KEYWORDS = ['ক্রয়', 'purchased', 'purchase', 'পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'purchased goods', 'bought goods'];
 
-  // Helper dedicated to extracting party names for Sale transactions
+  // Helper dedicated to extracting party names for Sale transactions (UPDATED FOR BUG 1 FIX)
   function extractSalePartyName(text) {
-    var rels = ['নিকট', 'কাছে', 'বরাবর', 'to'];
     var cleanText = text.trim();
 
+    // Check English prefixes like: to Mr., to M/S, to Messrs, to
+    var engMatch = cleanText.match(/\bto\s+(?:mr\.?|m\/s|messrs)?\s*([a-z0-9]+)/i);
+    if (engMatch && engMatch[1]) {
+      var candidateEng = engMatch[1].trim();
+      var stopWordsEng = ['cash', 'credit', 'goods', 'sale', 'sales', 'sold', 'bank'];
+      if (!stopWordsEng.includes(candidateEng.toLowerCase())) {
+        return candidateEng.charAt(0).toUpperCase() + candidateEng.slice(1);
+      }
+    }
+
+    // Check Bangla relationship indicators: নিকট, কাছে, বরাবর
+    var rels = ['নিকট', 'কাছে', 'বরাবর'];
     for (var i = 0; i < rels.length; i++) {
       var rel = rels[i];
       var pattern = new RegExp('(?:^|\\s+)(.+?)\\s+' + rel + '(?:\\s+|$)', 'i');
@@ -339,21 +368,22 @@
         var isCashSale = hasWord(text, ['নগদে', 'cash']);
         var partyName = extractSalePartyName(text);
 
-        if (isCashSale) {
-          return {
-            debits: [{ account: 'Cash A/C', amount: fallbackAmt }],
-            credit: 'Sales A/C',
-            creditAmount: fallbackAmt,
-            note: 'Being goods sold for cash.',
-            narration: '(Being goods sold for cash.)'
-          };
-        } else if (partyName) {
+        // BUG 1 FIX: If partyName is detected and "cash" is NOT explicitly mentioned, it's a CREDIT SALE
+        if (partyName && !isCashSale) {
           return {
             debits: [{ account: partyName + ' A/C', amount: fallbackAmt }],
             credit: 'Sales A/C',
             creditAmount: fallbackAmt,
             note: 'Being goods sold on credit to ' + partyName + '.',
             narration: '(Being goods sold on credit to ' + partyName + '.)'
+          };
+        } else if (isCashSale) {
+          return {
+            debits: [{ account: 'Cash A/C', amount: fallbackAmt }],
+            credit: 'Sales A/C',
+            creditAmount: fallbackAmt,
+            note: 'Being goods sold for cash.',
+            narration: '(Being goods sold for cash.)'
           };
         } else {
           var m = getMode(text);
@@ -751,7 +781,7 @@
     }
 
     var extracted = extractAmount(text);
-    var amt = !isNaN(amtInput) && amtInput > 0 ? amtInput : (extracted || 0);
+    var amt = (extracted !== null && extracted > 0) ? extracted : (!isNaN(amtInput) && amtInput > 0 ? amtInput : 0);
 
     var entry = null;
     for(var i = 0; i < JOURNAL_RULES.length; i++){
