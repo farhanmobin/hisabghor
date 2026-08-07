@@ -20,15 +20,21 @@
     });
   }
 
-  // টেক্সট থেকে প্রথম যেকোনো সংখ্যা (টাকা) বের করা (UPDATED TO IGNORE QUANTITY & FIND CURRENCY)
+  // টেক্সট থেকে নির্ভুলভাবে টাকা/অর্থের পরিমাণ বের করার পুনঃব্যবহারযোগ্য সার্বজনীন ফাংশন (Generic reusable amount parser)
   function extractAmount(str){
-    var cleanText = bnToEnDigits(str);
+    if(!str) return null;
 
-    // 1. Strip out quantities matching patterns like: ১০টি, 5 pcs, 10 units, ১০ কেজি, etc.
-    var qtyRegex = /\b\d+(\.\d+)?\s*(টি|pcs|piece|pieces|unit|units|কেজি|kg|বস্তা|বাক্স|carton|cartons|packet|packets|লিটার|liter|liters|ডজন|dozen)\b/gi;
-    var textWithoutQty = cleanText.replace(qtyRegex, '');
+    // ১. বাংলা সংখ্যাকে ইংরেজি সংখ্যায় পরিবর্তন
+    var text = bnToEnDigits(str);
 
-    // 2. Look specifically for numbers tied to currency markers (টাকা, Tk, ৳, BDT)
+    // ২. কমা ( , ) মুছে ফেলা যাতে ৫,০০,০০০ সহজে 500000 হিসেবে রূপান্তর হতে পারে
+    text = text.replace(/,/g, '');
+
+    // ৩. পরিমাণের একক বা Quantities মুছে ফেলা (যাতে এগুলোকে টাকা বলে ভুল না ধরা হয়)
+    var qtyRegex = /\b\d+(\.\d+)?\s*(টি|টি|pcs|piece|pieces|unit|units|কেজি|kg|বস্তা|বাক্স|carton|cartons|packet|packets|লিটার|liter|liters|ডজন|dozen)\b/gi;
+    var textWithoutQty = text.replace(qtyRegex, '');
+
+    // ৪. মুদ্রার চিহ্ন বা কিওয়ার্ডের সাথে লেগে থাকা টাকা খোঁজা (টাকা, টাকায়, টাকার, Tk, Tk., BDT, ৳, Taka)
     var currRegex = /(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)/i;
     var matchCurr = textWithoutQty.match(currRegex);
     if (matchCurr) {
@@ -36,7 +42,7 @@
       if (val) return parseFloat(val);
     }
 
-    // 3. Fallback: Take the first remaining number after stripping quantities
+    // ৫. বিকল্প ব্যবস্থা: পরিমাণ ছেঁটে ফেলার পর প্রাপ্ত প্রথম অবশিষ্ট সংখ্যা
     var matchRemaining = textWithoutQty.match(/\d+(\.\d+)?/);
     if (matchRemaining) {
       return parseFloat(matchRemaining[0]);
@@ -101,7 +107,7 @@
 
       readValue: function(el){
         var v = el.value.trim();
-        return v === '' ? null : parseFloat(bnToEnDigits(v));
+        return v === '' ? null : extractAmount(v);
       },
 
       clearSolvedStyle: function(){
@@ -248,21 +254,20 @@
       { name: 'জমি হিসাব (Land A/C)', keys: ['land', 'জমি'] }
     ];
 
-    var textNormalized = bnToEnDigits(text).replace(/,/g, '');
     var foundDebits = [];
 
     assets.forEach(function(asset) {
       asset.keys.forEach(function(key) {
-        var pattern = new RegExp(key + '(?:\\s+Tk\\.?|\\s+টাকা|\\s*:)?\\s*(\\d+(?:\\.\\d+)?)', 'i');
-        var match = textNormalized.match(pattern);
+        var pattern = new RegExp(key + '(?:\\s+Tk\\.?|\\s+টাকা|\\s*:)?\\s*([০-৯\\d,\\.]+)', 'i');
+        var match = text.match(pattern);
         if(!match) {
-          var revPattern = new RegExp('(\\d+(?:\\.\\d+)?)\\s*(?:Tk\\.?|টাকা)?\\s*' + key, 'i');
-          match = textNormalized.match(revPattern);
+          var revPattern = new RegExp('([০-৯\\d,\\.]+)\\s*(?:Tk\\.?|টাকা)?\\s*' + key, 'i');
+          match = text.match(revPattern);
         }
 
         if(match) {
-          var val = parseFloat(match[1]);
-          if(!foundDebits.some(function(d){ return d.account === asset.name; })) {
+          var val = extractAmount(match[1]);
+          if(val !== null && !foundDebits.some(function(d){ return d.account === asset.name; })) {
             foundDebits.push({ account: asset.name, amount: val });
           }
         }
@@ -282,7 +287,7 @@
   var SALES_KEYWORDS = ['বিক্রয়', 'বিক্রি', 'sold', 'sale', 'sales', 'পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'sold goods'];
   var PURCHASE_KEYWORDS = ['ক্রয়', 'purchased', 'purchase', 'পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'purchased goods', 'bought goods'];
 
-  // Helper dedicated to extracting party names for Sale transactions (UPDATED FOR BUG 1 FIX)
+  // Helper dedicated to extracting party names for Sale transactions
   function extractSalePartyName(text) {
     var cleanText = text.trim();
 
@@ -368,7 +373,6 @@
         var isCashSale = hasWord(text, ['নগদে', 'cash']);
         var partyName = extractSalePartyName(text);
 
-        // BUG 1 FIX: If partyName is detected and "cash" is NOT explicitly mentioned, it's a CREDIT SALE
         if (partyName && !isCashSale) {
           return {
             debits: [{ account: partyName + ' A/C', amount: fallbackAmt }],
@@ -771,7 +775,7 @@
 
   function runJournal(){
     var text = journalTextEl.value.trim();
-    var amtInput = parseFloat(bnToEnDigits(journalAmountEl.value));
+    var amtInput = extractAmount(journalAmountEl.value);
     
     if(!text){
       journalResultEl.hidden = false;
@@ -781,7 +785,7 @@
     }
 
     var extracted = extractAmount(text);
-    var amt = (extracted !== null && extracted > 0) ? extracted : (!isNaN(amtInput) && amtInput > 0 ? amtInput : 0);
+    var amt = (extracted !== null && extracted > 0) ? extracted : (amtInput !== null && amtInput > 0 ? amtInput : 0);
 
     var entry = null;
     for(var i = 0; i < JOURNAL_RULES.length; i++){
