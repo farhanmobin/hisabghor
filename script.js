@@ -41,7 +41,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -66,7 +66,7 @@
     beamEl.style.transform = 'rotate(' + angle + 'deg)';
     var balanced = Math.abs(diff) < 0.005;
     if(panLeft) panLeft.setAttribute('fill', balanced ? 'var(--green-ok)' : (diff > 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
-    if(panRight) panRight.setAttribute('fill', balanced ? 'var(--red-ink)' : (diff < 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
+    if(panRight) panRight.setAttribute('fill', balanced ? 'var(--green-ok)' : (diff < 0 ? 'var(--red-ink)' : 'var(--ledger-green)'));
   }
 
   // ==========================================
@@ -260,8 +260,9 @@
     return foundDebits;
   }
 
-  var PURCHASE_KEYWORDS = ['পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'ক্রয়', 'purchase', 'purchased goods', 'bought goods'];
-  var SALES_KEYWORDS = ['পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'বিক্রয়', 'sale', 'sales', 'sold goods'];
+  // Priority detection keyword definitions
+  var SALES_KEYWORDS = ['বিক্রয়', 'বিক্রি', 'sold', 'sale', 'sales', 'পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'sold goods'];
+  var PURCHASE_KEYWORDS = ['ক্রয়', 'purchased', 'purchase', 'পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'purchased goods', 'bought goods'];
 
   // Helper dedicated to extracting party names for Sale transactions
   function extractSalePartyName(text) {
@@ -270,7 +271,6 @@
 
     for (var i = 0; i < rels.length; i++) {
       var rel = rels[i];
-      // Search for relation word as word boundary/separated token
       var pattern = new RegExp('(?:^|\\s+)(.+?)\\s+' + rel + '(?:\\s+|$)', 'i');
       var match = cleanText.match(pattern);
       if (match && match[1]) {
@@ -318,43 +318,12 @@
         };
       }
     },
-    // ৩. পণ্য ক্রয় / Purchase
-    {
-      keywords: PURCHASE_KEYWORDS,
-      build: function(text, fallbackAmt){
-        if(hasWord(text, DICT.return)){
-          var dr = hasWord(text, DICT.credit) ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : 'নগদ হিসাব (Cash A/C)';
-          return {
-            debits: [{ account: dr, amount: fallbackAmt }],
-            credit: 'ক্রয় ফেরত হিসাব (Purchase Return A/C)',
-            creditAmount: fallbackAmt,
-            note: 'Being goods returned to supplier.',
-            narration: '(Being goods returned to supplier.)'
-          };
-        }
-
-        var party = extractPartyName(text);
-        var m = getMode(text);
-        var cr = 'নগদ হিসাব (Cash A/C)';
-
-        if(!party.isCash && (party.name || m.key === 'credit')) {
-          cr = party.name ? (party.name + ' হিসাব (' + party.name + ' A/C)') : 'পাওনাদার হিসাব (Accounts Payable A/C)';
-        } else if(party.isCash && m.key === 'bank') {
-          cr = m.name;
-        }
-
-        return {
-          debits: [{ account: 'ক্রয় হিসাব (Purchase A/C)', amount: fallbackAmt }],
-          credit: cr,
-          creditAmount: fallbackAmt,
-          note: 'Being goods purchased.',
-          narration: '(Being goods purchased.)'
-        };
-      }
-    },
-    // ৪. পণ্য বিক্রয় / Sales (UPDATED SALE PARSER ONLY)
+    // ৩. পণ্য বিক্রয় / Sales (PRIORITY #1 OVER PURCHASE)
     {
       keywords: SALES_KEYWORDS,
+      match: function(text){
+        return hasWord(text, SALES_KEYWORDS);
+      },
       build: function(text, fallbackAmt){
         if(hasWord(text, DICT.return)){
           var crReturn = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : 'নগদ হিসাব (Cash A/C)';
@@ -397,6 +366,44 @@
             narration: '(Being goods sold.)'
           };
         }
+      }
+    },
+    // ৪. পণ্য ক্রয় / Purchase (PRIORITY #2 - NEVER MATCHES IF SALE KEYWORD IS PRESENT)
+    {
+      keywords: PURCHASE_KEYWORDS,
+      match: function(text){
+        if (hasWord(text, SALES_KEYWORDS)) return false;
+        return hasWord(text, PURCHASE_KEYWORDS);
+      },
+      build: function(text, fallbackAmt){
+        if(hasWord(text, DICT.return)){
+          var dr = hasWord(text, DICT.credit) ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : 'নগদ হিসাব (Cash A/C)';
+          return {
+            debits: [{ account: dr, amount: fallbackAmt }],
+            credit: 'ক্রয় ফেরত হিসাব (Purchase Return A/C)',
+            creditAmount: fallbackAmt,
+            note: 'Being goods returned to supplier.',
+            narration: '(Being goods returned to supplier.)'
+          };
+        }
+
+        var party = extractPartyName(text);
+        var m = getMode(text);
+        var cr = 'নগদ হিসাব (Cash A/C)';
+
+        if(!party.isCash && (party.name || m.key === 'credit')) {
+          cr = party.name ? (party.name + ' হিসাব (' + party.name + ' A/C)') : 'পাওনাদার হিসাব (Accounts Payable A/C)';
+        } else if(party.isCash && m.key === 'bank') {
+          cr = m.name;
+        }
+
+        return {
+          debits: [{ account: 'ক্রয় হিসাব (Purchase A/C)', amount: fallbackAmt }],
+          credit: cr,
+          creditAmount: fallbackAmt,
+          note: 'Being goods purchased.',
+          narration: '(Being goods purchased.)'
+        };
       }
     },
     // ৫. আসবাবপত্র / Furniture
@@ -748,8 +755,10 @@
 
     var entry = null;
     for(var i = 0; i < JOURNAL_RULES.length; i++){
-      if(hasWord(text, JOURNAL_RULES[i].keywords)){
-        entry = JOURNAL_RULES[i].build(text, amt);
+      var rule = JOURNAL_RULES[i];
+      var isMatched = rule.match ? rule.match(text) : hasWord(text, rule.keywords);
+      if(isMatched){
+        entry = rule.build(text, amt);
         break;
       }
     }
