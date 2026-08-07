@@ -65,7 +65,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -214,7 +214,6 @@
     var isCash = hasWord(text, DICT.cash) || hasWord(text, DICT.bank);
     var cleanText = text.trim();
 
-    // Check relationship keywords
     for (var i = 0; i < REL_WORDS.length; i++) {
       var rel = REL_WORDS[i];
       var idx = cleanText.toLowerCase().indexOf(rel.toLowerCase());
@@ -233,7 +232,6 @@
       }
     }
 
-    // English "from [Name]" / "to [Name]"
     var engMatch = cleanText.match(/(?:from|to)\s+([A-Za-z0-9]+)/i);
     if (engMatch && engMatch[1]) {
       var name = engMatch[1].charAt(0).toUpperCase() + engMatch[1].slice(1).toLowerCase();
@@ -283,15 +281,12 @@
     return foundDebits;
   }
 
-  // Priority detection keyword definitions
   var SALES_KEYWORDS = ['বিক্রয়', 'বিক্রি', 'sold', 'sale', 'sales', 'পণ্য বিক্রয়', 'মাল বিক্রয়', 'দ্রব্য বিক্রয়', 'sold goods'];
   var PURCHASE_KEYWORDS = ['ক্রয়', 'purchased', 'purchase', 'পণ্য ক্রয়', 'মাল ক্রয়', 'দ্রব্য ক্রয়', 'purchased goods', 'bought goods'];
 
-  // Helper dedicated to extracting party names for Sale transactions
   function extractSalePartyName(text) {
     var cleanText = text.trim();
 
-    // Check English prefixes like: to Mr., to M/S, to Messrs, to
     var engMatch = cleanText.match(/\bto\s+(?:mr\.?|m\/s|messrs)?\s*([a-z0-9]+)/i);
     if (engMatch && engMatch[1]) {
       var candidateEng = engMatch[1].trim();
@@ -301,7 +296,6 @@
       }
     }
 
-    // Check Bangla relationship indicators: নিকট, কাছে, বরাবর
     var rels = ['নিকট', 'কাছে', 'বরাবর'];
     for (var i = 0; i < rels.length; i++) {
       var rel = rels[i];
@@ -352,7 +346,7 @@
         };
       }
     },
-    // ৩. পণ্য বিক্রয় / Sales (PRIORITY #1 OVER PURCHASE)
+    // ৩. পণ্য বিক্রয় / Sales
     {
       keywords: SALES_KEYWORDS,
       match: function(text){
@@ -402,7 +396,7 @@
         }
       }
     },
-    // ৪. পণ্য ক্রয় / Purchase (PRIORITY #2 - NEVER MATCHES IF SALE KEYWORD IS PRESENT)
+    // ৪. পণ্য ক্রয় / Purchase
     {
       keywords: PURCHASE_KEYWORDS,
       match: function(text){
@@ -748,7 +742,6 @@
     journalResultEl.hidden = false;
     journalResultEl.className = 'journal-result';
 
-    // ALWAYS render Debits first, followed by Credit below
     var debitsHTML = entry.debits.map(function(d){
       return '' +
         '<div class="journal-row journal-debit">' +
@@ -846,7 +839,7 @@
   }
 
   // ==========================================
-  // ৭. গ্লোবাল ইভেন্ট ও ট্যাব সুইচিং
+  // ৭. গ্লোবাল ইভেন্ট ও নেভিগেশন মডিউল
   // ==========================================
   var historyToggleBtn = document.getElementById('historyToggle');
   if(historyToggleBtn){
@@ -857,19 +850,66 @@
     });
   }
 
-  var tabButtons = document.querySelectorAll('.tab[data-tool]');
+  // Navigation & Panel Switching Logic
+  var navButtons = document.querySelectorAll('.nav-item[data-tool]');
   var panels = document.querySelectorAll('.tool-panel[data-panel]');
-  tabButtons.forEach(function(btn){
+  var sidebar = document.getElementById('sidebar');
+  var sidebarOverlay = document.getElementById('sidebarOverlay');
+  var hamburgerBtn = document.getElementById('hamburgerBtn');
+  var closeSidebarBtn = document.getElementById('closeSidebarBtn');
+
+  function openSidebar() {
+    sidebar.classList.add('open');
+    sidebarOverlay.classList.add('active');
+  }
+
+  function closeSidebar() {
+    sidebar.classList.remove('open');
+    sidebarOverlay.classList.remove('active');
+  }
+
+  function switchModule(targetTool) {
+    // Update Active Nav Item State
+    navButtons.forEach(function(b){ 
+      if(b.getAttribute('data-tool') === targetTool) {
+        b.classList.add('active');
+      } else {
+        b.classList.remove('active');
+      }
+    });
+
+    // Display Only Selected Panel
+    panels.forEach(function(p){
+      p.hidden = (p.getAttribute('data-panel') !== targetTool);
+    });
+
+    closeSidebar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // Sidebar Controls
+  if(hamburgerBtn) hamburgerBtn.addEventListener('click', openSidebar);
+  if(closeSidebarBtn) closeSidebarBtn.addEventListener('click', closeSidebar);
+  if(sidebarOverlay) sidebarOverlay.addEventListener('click', closeSidebar);
+
+  // Nav Item Clicks
+  navButtons.forEach(function(btn){
     btn.addEventListener('click', function(){
-      tabButtons.forEach(function(b){ b.classList.remove('active'); });
-      btn.classList.add('active');
       var target = btn.getAttribute('data-tool');
-      panels.forEach(function(p){
-        p.hidden = (p.getAttribute('data-panel') !== target);
-      });
+      if(target) switchModule(target);
     });
   });
 
+  // Dashboard Card Shortcuts
+  var dashCards = document.querySelectorAll('.dash-card[data-switch]');
+  dashCards.forEach(function(card){
+    card.addEventListener('click', function(){
+      var target = card.getAttribute('data-switch');
+      if(target) switchModule(target);
+    });
+  });
+
+  // Equation Panel Event Handlers
   var calcBtn = document.getElementById('calcBtn');
   var clearBtn = document.getElementById('clearBtn');
   if(calcBtn){

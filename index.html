@@ -13,29 +13,91 @@
 </head>
 <body>
 
-<div class="site">
+<!-- Fixed Top Header -->
+<header class="top-header">
+  <button id="hamburgerBtn" class="hamburger-btn" aria-label="Open Navigation Menu">
+    <span class="hamburger-icon">☰</span>
+  </button>
+  <div class="header-brand">
+    <span class="brand-mark">⚖</span>
+    <h1 class="brand-title">হিসাবঘর</h1>
+  </div>
+  <div class="header-right"></div>
+</header>
 
-  <header class="site-header">
+<!-- Overlay for Mobile Sidebar -->
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<!-- Slide-out Sidebar Navigation -->
+<aside id="sidebar" class="sidebar">
+  <div class="sidebar-header">
     <div class="brand">
       <span class="brand-mark">⚖</span>
-      <h1>হিসাবঘর</h1>
+      <span class="sidebar-title">হিসাবঘর</span>
     </div>
-  </header>
-
-  <!--
-    ভবিষ্যতে নতুন ফিচার/ক্যালকুলেটর যোগ করার নিয়ম:
-    ১) নিচে একটি নতুন <button class="tab" data-tool="XYZ"> যোগ করো
-    ২) একটি নতুন <section class="tool-panel" data-panel="XYZ"> যোগ করো (নিচের প্যাটার্ন অনুসরণ করে)
-    ৩) নিচের JS-এ TOOLS অবজেক্টে "XYZ" এর জন্য init() ফাংশন যোগ করো
-    এতে পুরনো কোড না ভেঙেই নতুন ক্যালকুলেটর যোগ করা যাবে।
-  -->
-  <nav class="tool-tabs">
-    <button class="tab active" data-tool="equation">হিসাব সমীকরণ</button>
-    <button class="tab" data-tool="journal">জার্নাল এন্ট্রি</button>
-    <button class="tab disabled" disabled>অনুপাত বিশ্লেষণ <span class="soon">শীঘ্রই</span></button>
+    <button id="closeSidebarBtn" class="close-sidebar-btn" aria-label="Close Navigation Menu">&times;</button>
+  </div>
+  <nav class="sidebar-nav">
+    <button class="nav-item active" data-tool="dashboard">
+      <span class="nav-icon">🏠</span> Dashboard
+    </button>
+    <button class="nav-item" data-tool="journal">
+      <span class="nav-icon">📖</span> Journal Entry
+    </button>
+    <button class="nav-item" data-tool="equation">
+      <span class="nav-icon">📊</span> Accounting Equation
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">📒</span> Ledger <span class="soon">শীঘ্রই</span>
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">📊</span> Trial Balance <span class="soon">শীঘ্রই</span>
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">📄</span> Income Statement <span class="soon">শীঘ্রই</span>
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">📋</span> Balance Sheet <span class="soon">শীঘ্রই</span>
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">⚙</span> Settings <span class="soon">শীঘ্রই</span>
+    </button>
+    <button class="nav-item disabled" disabled>
+      <span class="nav-icon">ℹ</span> About <span class="soon">শীঘ্রই</span>
+    </button>
   </nav>
+</aside>
 
-  <section class="tool-panel" data-panel="equation">
+<!-- Main Container Area -->
+<main class="main-container">
+
+  <!-- Dashboard Panel -->
+  <section class="tool-panel" data-panel="dashboard">
+    <div class="dashboard-hero">
+      <h2>স্বাগতম হিসাবঘরে ⚖</h2>
+      <p class="hero-subtitle">আপনার স্মার্ট হিসাববিজ্ঞান সহকারী। পছন্দমত মডিউল বেছে নিন:</p>
+      
+      <div class="dashboard-grid">
+        <div class="dash-card" data-switch="journal">
+          <div class="dash-icon">📖</div>
+          <h3>জার্নাল এন্ট্রি</h3>
+          <p>যেকোনো লেনদেনের স্বয়ংক্রিয় ডেবিট-ক্রেডিট ও ব্যাখ্যা তৈরি করুন।</p>
+        </div>
+        <div class="dash-card" data-switch="equation">
+          <div class="dash-icon">📊</div>
+          <h3>হিসাব সমীকরণ</h3>
+          <p>সম্পদ = দায় + মালিকানা স্বত্ব সমীকরণ যাচাই করুন।</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Accounting Equation Panel -->
+  <section class="tool-panel" data-panel="equation" hidden>
+
+    <div class="panel-header-title">
+      <h2>📊 হিসাব সমীকরণ (Accounting Equation)</h2>
+    </div>
 
     <div class="equation-row">
       <div class="term" data-term="assets">
@@ -99,7 +161,12 @@
 
   </section>
 
+  <!-- Journal Entry Panel -->
   <section class="tool-panel" data-panel="journal" hidden>
+
+    <div class="panel-header-title">
+      <h2>📖 জার্নাল এন্ট্রি (Journal Entry)</h2>
+    </div>
 
     <div class="journal-input-row">
       <label for="journalText">লেনদেনের বিবরণ লিখো (বাংলা / English)</label>
@@ -126,11 +193,11 @@
 
   </section>
 
-  <footer class="site-footer">
-    <a class="feedback-link" href="mailto:attarimobin94@gmail.com?subject=হিসাবঘর%20-%20মতামত" target="_blank" rel="noopener">মতামত/পরামর্শ পাঠাও ✉️</a>
-  </footer>
+</main>
 
-</div>
+<footer class="site-footer">
+  <a class="feedback-link" href="mailto:attarimobin94@gmail.com?subject=হিসাবঘর%20-%20মতামত" target="_blank" rel="noopener">মতামত/পরামর্শ পাঠাও ✉️</a>
+</footer>
 
 <script src="script.js"></script>
 
