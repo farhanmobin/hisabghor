@@ -96,67 +96,97 @@
   <section class="tool-panel" data-panel="equation" hidden>
 
     <div class="panel-header-title">
-      <h2>📊 হিসাব সমীকরণ (Accounting Equation)</h2>
+      <h2>📊 হিসাব সমীকরণ (Accounting Equation Solver)</h2>
     </div>
 
-    <div class="equation-row">
-      <div class="term" data-term="assets">
-        <label for="assets">সম্পদ (Assets)</label>
-        <span class="unit-note">টাকায় লিখুন</span>
-        <input type="number" id="assets" inputmode="decimal" placeholder="০">
+    <!-- Simple Manual Calculator Toggle/Section -->
+    <details class="manual-eq-section">
+      <summary class="manual-eq-summary">🧮 সাধারণ সমীকরণ ক্যালকুলেটর (Manual Inputs)</summary>
+      <div class="equation-row">
+        <div class="term" data-term="assets">
+          <label for="assets">সম্পদ (Assets)</label>
+          <span class="unit-note">টাকায় লিখুন</span>
+          <input type="number" id="assets" inputmode="decimal" placeholder="০">
+        </div>
+        <span class="operator">=</span>
+        <div class="term" data-term="liabilities">
+          <label for="liabilities">দায় (Liabilities)</label>
+          <span class="unit-note">টাকায় লিখুন</span>
+          <input type="number" id="liabilities" inputmode="decimal" placeholder="০">
+        </div>
+        <span class="operator">+</span>
+        <div class="term" data-term="equity">
+          <label for="equity">মালিকানা স্বত্ব (Equity)</label>
+          <span class="unit-note">টাকায় লিখুন</span>
+          <input type="number" id="equity" inputmode="decimal" placeholder="০">
+        </div>
       </div>
-      <span class="operator">=</span>
-      <div class="term" data-term="liabilities">
-        <label for="liabilities">দায় (Liabilities)</label>
-        <span class="unit-note">টাকায় লিখুন</span>
-        <input type="number" id="liabilities" inputmode="decimal" placeholder="০">
+
+      <div class="actions">
+        <button id="calcBtn" class="btn-primary">হিসাব করো</button>
+        <button id="clearBtn" class="btn-secondary">মুছে ফেলো</button>
       </div>
-      <span class="operator">+</span>
-      <div class="term" data-term="equity">
-        <label for="equity">মালিকানা স্বত্ব (Equity)</label>
-        <span class="unit-note">টাকায় লিখুন</span>
-        <input type="number" id="equity" inputmode="decimal" placeholder="০">
+
+      <div class="result-banner" id="resultBanner" hidden></div>
+
+      <div class="scale-wrap">
+        <svg id="scaleSvg" viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg">
+          <!-- ভিত্তি -->
+          <rect x="105" y="108" width="10" height="14" rx="2" fill="var(--ink-soft)"/>
+          <rect x="80" y="118" width="60" height="8" rx="2" fill="var(--ink-soft)"/>
+          <!-- স্তম্ভ -->
+          <rect x="107" y="46" width="6" height="64" fill="var(--ink-soft)"/>
+          <!-- দণ্ড (beam) - এটি ঘুরবে -->
+          <g class="beam" id="beam">
+            <rect x="30" y="43" width="160" height="6" rx="3" fill="var(--brass)"/>
+            <circle cx="110" cy="46" r="7" fill="var(--brass-dark)"/>
+            <!-- বাম পাল্লা (সম্পদ) -->
+            <line x1="35" y1="46" x2="35" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+            <line x1="55" y1="46" x2="55" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+            <path id="panLeft" class="pan-fill" d="M28 78 Q45 96 62 78 Z" fill="var(--ledger-green)"/>
+            <!-- ডান পাল্লা (দায়+স্বত্ব) -->
+            <line x1="165" y1="46" x2="165" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+            <line x1="185" y1="46" x2="185" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
+            <path id="panRight" class="pan-fill" d="M158 78 Q175 96 192 78 Z" fill="var(--ledger-green)"/>
+          </g>
+        </svg>
       </div>
-    </div>
 
-    <div class="actions">
-      <button id="calcBtn" class="btn-primary">হিসাব করো</button>
-      <button id="clearBtn" class="btn-secondary">মুছে ফেলো</button>
-    </div>
-
-    <div class="result-banner" id="resultBanner" hidden></div>
-
-    <div class="scale-wrap">
-      <svg id="scaleSvg" viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg">
-        <!-- ভিত্তি -->
-        <rect x="105" y="108" width="10" height="14" rx="2" fill="var(--ink-soft)"/>
-        <rect x="80" y="118" width="60" height="8" rx="2" fill="var(--ink-soft)"/>
-        <!-- স্তম্ভ -->
-        <rect x="107" y="46" width="6" height="64" fill="var(--ink-soft)"/>
-        <!-- দণ্ড (beam) - এটি ঘুরবে -->
-        <g class="beam" id="beam">
-          <rect x="30" y="43" width="160" height="6" rx="3" fill="var(--brass)"/>
-          <circle cx="110" cy="46" r="7" fill="var(--brass-dark)"/>
-          <!-- বাম পাল্লা (সম্পদ) -->
-          <line x1="35" y1="46" x2="35" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
-          <line x1="55" y1="46" x2="55" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
-          <path id="panLeft" class="pan-fill" d="M28 78 Q45 96 62 78 Z" fill="var(--ledger-green)"/>
-          <!-- ডান পাল্লা (দায়+স্বত্ব) -->
-          <line x1="165" y1="46" x2="165" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
-          <line x1="185" y1="46" x2="185" y2="78" stroke="var(--ink-soft)" stroke-width="2"/>
-          <path id="panRight" class="pan-fill" d="M158 78 Q175 96 192 78 Z" fill="var(--ledger-green)"/>
-        </g>
-      </svg>
-    </div>
-
-    <div class="ledger-history">
-      <button id="historyToggle" class="history-toggle" aria-expanded="false">
-        <span>History</span>
-        <span id="historyArrow" class="h-arrow">▾</span>
-      </button>
-      <div id="historyList" class="history-list" hidden>
-        <p class="empty-note">এখনো কোনো হিসাব করা হয়নি।</p>
+      <div class="ledger-history">
+        <button id="historyToggle" class="history-toggle" aria-expanded="false">
+          <span>History</span>
+          <span id="historyArrow" class="h-arrow">▾</span>
+        </button>
+        <div id="historyList" class="history-list" hidden>
+          <p class="empty-note">এখনো কোনো হিসাব করা হয়নি।</p>
+        </div>
       </div>
+    </details>
+
+    <hr class="section-divider">
+
+    <!-- Reusable Multi-Transaction Component for Accounting Equation Solver -->
+    <div class="eq-solver-section">
+      <h3>বহুমাত্রিক লেনদেন হিসাব সমীকরণ সমাধান (Multiple Transactions)</h3>
+      <div class="multi-tx-container" id="equationTxContainer">
+        <div class="tx-list" id="equationTxList"></div>
+        
+        <div class="tx-toolbar">
+          <button type="button" class="btn-add-tx" id="equationAddTxBtn">
+            <span>+ Add Transaction</span>
+          </button>
+          <button type="button" class="btn-clear-tx" id="equationClearTxBtn">
+            <span>Clear All</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="equationSolveBtn" class="btn-primary">Accounting Equation Solve</button>
+        <button id="equationClearAllBtn" class="btn-secondary">মুছে ফেলো</button>
+      </div>
+
+      <div id="equationResult" class="equation-result" hidden></div>
     </div>
 
   </section>

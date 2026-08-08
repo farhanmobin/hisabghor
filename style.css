@@ -214,7 +214,7 @@ html, body{
 
 /* ---------- Main Content Container ---------- */
 .main-container {
-  max-width: 880px;
+  max-width: 960px;
   width: 100%;
   margin: calc(var(--header-height) + 24px) auto 0;
   padding: 0 16px 40px;
@@ -309,12 +309,42 @@ html, body{
   to { opacity: 1; transform: translateY(0); }
 }
 
+.manual-eq-section {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.manual-eq-summary {
+  font-weight: 600;
+  color: var(--ledger-green-dark);
+  cursor: pointer;
+  user-select: none;
+  font-size: 1rem;
+}
+
+.section-divider {
+  border: none;
+  border-top: 1px dashed var(--border);
+  margin: 24px 0;
+}
+
+.eq-solver-section h3 {
+  font-family: "Tiro Bangla", serif;
+  font-size: 1.2rem;
+  color: var(--ledger-green-dark);
+  margin: 0 0 16px 0;
+}
+
 .equation-row {
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 14px;
   flex-wrap: wrap;
+  margin-top: 16px;
   margin-bottom: 22px;
 }
 
@@ -691,6 +721,125 @@ button { font-family: inherit; cursor: pointer; border: none; }
 }
 
 .chip:hover { border-color: var(--brass); }
+
+/* ---------- Accounting Equation Solver Table Styling ---------- */
+.equation-result {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.eq-errors {
+  background: #FBEAE8;
+  border: 1px solid #F0C6C1;
+  border-radius: 8px;
+  padding: 12px 16px;
+  color: var(--red-ink);
+  font-size: 0.9rem;
+}
+
+.eq-errors p {
+  margin: 4px 0;
+}
+
+.eq-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.eq-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.86rem;
+  text-align: center;
+  min-width: 600px;
+}
+
+.eq-table th, .eq-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.eq-table th {
+  background: var(--paper);
+  color: var(--ledger-green-dark);
+  font-weight: 700;
+}
+
+.eq-th-category {
+  font-size: 0.9rem;
+}
+
+.eq-th-asset { background: #E4EFE3; }
+.eq-th-liab { background: #F8EFE4; }
+.eq-th-eq { background: #E4EFEF; }
+.eq-th-symbol { background: var(--paper); font-size: 1.1rem; }
+
+.eq-tx-desc {
+  text-align: left;
+  font-family: "Hind Siliguri", sans-serif;
+  max-width: 220px;
+  white-space: normal !important;
+  word-wrap: break-word;
+  font-size: 0.85rem;
+}
+
+.eq-bal-row {
+  background: #F4F8F3;
+  font-weight: 600;
+}
+
+.eq-bal-label {
+  text-align: right;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.eq-total-row {
+  background: var(--paper);
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-top: 2px solid var(--ledger-green);
+}
+
+.eq-total-row td {
+  border-top: 2px solid var(--ledger-green-dark);
+  border-bottom: 2px double var(--ledger-green-dark);
+}
+
+.eq-summary-card {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eq-summary-metrics {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.eq-metric {
+  background: #fff;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
 
 /* ---------- Footer ---------- */
 .site-footer {

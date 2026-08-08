@@ -65,7 +65,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -94,7 +94,7 @@
   }
 
   // ==========================================
-  // ৪. হিসাব সমীকরণ মডিউল (Accounting Equation)
+  // ৪. হিসাব সমীকরণ মডিউল (Accounting Equation - Manual)
   // ==========================================
   var TOOLS = {
     equation: {
@@ -106,6 +106,7 @@
       banner: document.getElementById('resultBanner'),
 
       readValue: function(el){
+        if(!el) return null;
         var v = el.value.trim();
         return v === '' ? null : extractAmount(v);
       },
@@ -115,6 +116,7 @@
       },
 
       showBanner: function(text, ok){
+        if(!this.banner) return;
         this.banner.textContent = text;
         this.banner.className = 'result-banner ' + (ok ? 'ok' : 'bad');
         this.banner.hidden = false;
@@ -169,10 +171,10 @@
       },
 
       clear: function(){
-        this.els.assets.value = '';
-        this.els.liabilities.value = '';
-        this.els.equity.value = '';
-        this.banner.hidden = true;
+        if(this.els.assets) this.els.assets.value = '';
+        if(this.els.liabilities) this.els.liabilities.value = '';
+        if(this.els.equity) this.els.equity.value = '';
+        if(this.banner) this.banner.hidden = true;
         this.clearSolvedStyle();
         setScale(0);
       }
@@ -972,7 +974,7 @@
     'Mr. Hafiz invested cash Tk. 500000 and building Tk. 200000 into the business.',
     'মবিনের নিকট হতে পণ্য ক্রয় ১০০০ টাকা',
     'করিমের নিকট পণ্য বিক্রয় ৩০০০ টাকা',
-    'নগদে পণ্য বিক্রয় ২০০০ টাকা',
+    'নগদে পণ্য বিক্রয় ২০۰۰ টাকা',
     'Cash purchase 1000'
   ];
 
@@ -992,7 +994,434 @@
   }
 
   // ==========================================
-  // ৮. গ্লোবাল ইভেন্ট ও নেভিগেশন মডিউল
+  // ৮. ACCOUNTING EQUATION SOLVER (STEP 3 IMPLEMENTATION)
+  // ==========================================
+
+  var equationTxContainer = document.getElementById('equationTxContainer');
+  var equationResultEl = document.getElementById('equationResult');
+
+  if (equationTxContainer) {
+    initMultiTxComponent(equationTxContainer);
+  }
+
+  function classifyAccount(accName, textContext) {
+    var clean = (accName || '').toLowerCase();
+    
+    // Check specific specific assets first
+    if (clean.includes('furniture') || clean.includes('আসবাবপত্র')) {
+      return { category: 'A', name: 'Furniture' };
+    }
+    if (clean.includes('building') || clean.includes('দালানকোঠা') || clean.includes('ভবন') || clean.includes('land') || clean.includes('জমি')) {
+      return { category: 'A', name: 'Building/Land' };
+    }
+    if (clean.includes('equipment') || clean.includes('machinery') || clean.includes('যন্ত্রপাতি') || clean.includes('computer')) {
+      return { category: 'A', name: 'Equipment' };
+    }
+    if (clean.includes('supplies') || clean.includes('সাপ্লাইজ')) {
+      return { category: 'A', name: 'Supplies' };
+    }
+    if (clean.includes('bank') || clean.includes('ব্যাংক')) {
+      return { category: 'A', name: 'Bank' };
+    }
+    if (clean.includes('cash') || clean.includes('নগদ')) {
+      return { category: 'A', name: 'Cash' };
+    }
+    if (clean.includes('receivable') || clean.includes('debtor') || clean.includes('দেনাদার')) {
+      return { category: 'A', name: 'Accounts Receivable' };
+    }
+    if (clean.includes('prepaid') || clean.includes('অগ্রিম')) {
+      return { category: 'A', name: clean.includes('insurance') ? 'Prepaid Insurance' : 'Prepaid Expense' };
+    }
+
+    // Check Liabilities
+    if (clean.includes('payable') || clean.includes('creditor') || clean.includes('পাওনাদার')) {
+      return { category: 'L', name: 'Accounts Payable' };
+    }
+    if (clean.includes('loan') || clean.includes('ঋণ')) {
+      return { category: 'L', name: 'Bank Loan' };
+    }
+    if (clean.includes('unearned') || clean.includes('অনুপার্জিত')) {
+      return { category: 'L', name: 'Unearned Revenue' };
+    }
+
+    // Equity & Revenue/Expense/Drawings
+    if (clean.includes('capital') || clean.includes('মূলধন')) {
+      return { category: 'OE', name: 'Owner\'s Equity' };
+    }
+    if (clean.includes('drawing') || clean.includes('উত্তোলন')) {
+      return { category: 'OE', name: 'Owner\'s Equity', isEquityEffect: true };
+    }
+
+    // Generic specific named receivables/payables (e.g. Rahim A/C)
+    var isSale = hasWord(textContext || '', SALES_KEYWORDS);
+    var isPurchase = hasWord(textContext || '', PURCHASE_KEYWORDS);
+
+    if (isSale) {
+      return { category: 'A', name: 'Debtors (' + accName.replace(/\s*A\/C/i, '').trim() + ')' };
+    }
+    if (isPurchase) {
+      return { category: 'L', name: 'Creditors (' + accName.replace(/\s*A\/C/i, '').trim() + ')' };
+    }
+
+    // Default Fallbacks
+    if (clean.includes('purchase') || clean.includes('ক্রয়')) {
+      return { category: 'A', name: 'Inventory/Goods' };
+    }
+    if (clean.includes('expense') || clean.includes('rent') || clean.includes('salary') || clean.includes(' খরচ') || clean.includes('ভাড়া') || clean.includes('বেতন')) {
+      return { category: 'OE', name: 'Owner\'s Equity' };
+    }
+    if (clean.includes('sales') || clean.includes('revenue') || clean.includes('বিক্রয়') || clean.includes('আয়')) {
+      return { category: 'OE', name: 'Owner\'s Equity' };
+    }
+
+    return { category: 'OE', name: 'Owner\'s Equity' };
+  }
+
+  function calculateTransactionEffect(text) {
+    var amt = extractAmount(text) || 0;
+    var entry = parseSingleJournal(text);
+
+    if (!entry) {
+      return null;
+    }
+
+    var effects = [];
+
+    // Process Debits
+    entry.debits.forEach(function(d) {
+      var cls = classifyAccount(d.account, text);
+      var impact = d.amount;
+      // Drawings & Expenses reduce Equity
+      if (cls.category === 'OE') {
+        var isDraw = hasWord(text, ['উত্তোলন', 'drawing', 'drawings', 'withdrew']);
+        var isExp = hasWord(text, ['খরচ', 'expense', 'rent', 'salary', 'ভাড়া', 'বেতন', 'bill', 'utility', 'taxes', 'wages', 'maintanance']);
+        var isPurchaseExp = hasWord(text, PURCHASE_KEYWORDS) && !hasWord(text, ['furniture', 'equipment', 'building', 'land', 'machinery', 'computer', 'supplies']);
+        if (isDraw || isExp || isPurchaseExp) {
+          impact = -d.amount;
+        }
+      }
+      effects.push({
+        category: cls.category,
+        accountName: cls.name,
+        amount: impact
+      });
+    });
+
+    // Process Credit
+    var crCls = classifyAccount(entry.credit, text);
+    var crImpact = entry.creditAmount;
+    if (crCls.category === 'A') {
+      // Credit to Asset means asset decreased
+      crImpact = -entry.creditAmount;
+    } else if (crCls.category === 'OE') {
+      // Check if it's sales/income (increases equity) or contra
+      var isReturn = hasWord(text, DICT.return);
+      if (isReturn) {
+        crImpact = -entry.creditAmount;
+      }
+    }
+    effects.push({
+      category: crCls.category,
+      accountName: crCls.name,
+      amount: crImpact
+    });
+
+    return {
+      text: text,
+      effects: effects,
+      narration: entry.note || entry.narration
+    };
+  }
+
+  function solveAccountingEquation() {
+    var rawTxList = getAllTransactions(equationTxContainer);
+
+    if (rawTxList.length === 0) {
+      if (equationResultEl) {
+        equationResultEl.hidden = false;
+        equationResultEl.innerHTML = '<div class="eq-errors"><p>⚠️ অনুগ্রহ করে প্রথমে লেনদেনের বিবরণ যুক্ত করুন।</p></div>';
+      }
+      return;
+    }
+
+    var parsedTxList = [];
+    var unparsedTxList = [];
+    var assetColsMap = {};
+    var liabColsMap = {};
+    var oeColsMap = { "Capital/Equity": true };
+
+    rawTxList.forEach(function(txText, index) {
+      var effectObj = calculateTransactionEffect(txText);
+      if (!effectObj) {
+        unparsedTxList.push({ index: index + 1, text: txText });
+      } else {
+        effectObj.txIndex = index + 1;
+        parsedTxList.push(effectObj);
+
+        // Collect unique dynamic columns
+        effectObj.effects.forEach(function(eff) {
+          if (eff.category === 'A') assetColsMap[eff.accountName] = true;
+          if (eff.category === 'L') liabColsMap[eff.accountName] = true;
+          if (eff.category === 'OE') oeColsMap[eff.accountName] = true;
+        });
+      }
+    });
+
+    var assetCols = Object.keys(assetColsMap);
+    var liabCols = Object.keys(liabColsMap);
+    var oeCols = Object.keys(oeColsMap);
+
+    // If no asset columns detected yet default to Cash
+    if (assetCols.length === 0) assetCols.push('Cash');
+
+    renderEquationResults(parsedTxList, unparsedTxList, assetCols, liabCols, oeCols);
+  }
+
+  function renderEquationResults(parsedTxList, unparsedTxList, assetCols, liabCols, oeCols) {
+    if (!equationResultEl) return;
+    equationResultEl.hidden = false;
+    equationResultEl.innerHTML = '';
+
+    // Render parsing errors if any
+    if (unparsedTxList.length > 0) {
+      var errDiv = document.createElement('div');
+      errDiv.className = 'eq-errors';
+      var errHTML = '<strong>⚠️ নিম্নলিখিত লেনদেনগুলোর গাণিতিক প্রভাব নির্ণয় করা সম্ভব হয়নি:</strong><ul>';
+      unparsedTxList.forEach(function(u) {
+        errHTML += '<li>Transaction ' + u.index + ': "' + u.text + '"</li>';
+      });
+      errHTML += '</ul>';
+      errDiv.innerHTML = errHTML;
+      equationResultEl.appendChild(errDiv);
+    }
+
+    if (parsedTxList.length === 0) {
+      return;
+    }
+
+    // Build Equation Table
+    var tableWrap = document.createElement('div');
+    tableWrap.className = 'eq-table-wrapper';
+
+    var table = document.createElement('table');
+    table.className = 'eq-table';
+
+    // 1. Header Group Row
+    var thead = document.createElement('thead');
+    var trHead1 = document.createElement('tr');
+
+    trHead1.innerHTML = '' +
+      '<th rowspan="2">#</th>' +
+      '<th rowspan="2">বিবরণ / Transaction</th>' +
+      '<th colspan="' + assetCols.length + '" class="eq-th-category eq-th-asset">Assets (A)</th>' +
+      '<th class="eq-th-symbol">=</th>' +
+      '<th colspan="' + (liabCols.length || 1) + '" class="eq-th-category eq-th-liab">Liabilities (L)</th>' +
+      '<th class="eq-th-symbol">+</th>' +
+      '<th colspan="' + oeCols.length + '" class="eq-th-category eq-th-eq">Owner\'s Equity (OE)</th>' +
+      '<th rowspan="2">Remarks</th>';
+
+    var trHead2 = document.createElement('tr');
+    var subColsHTML = '';
+
+    assetCols.forEach(function(c) { subColsHTML += '<th class="eq-th-asset">' + c + '</th>'; });
+    subColsHTML += '<th class="eq-th-symbol">=</th>';
+
+    if (liabCols.length === 0) {
+      subColsHTML += '<th class="eq-th-liab">—</th>';
+    } else {
+      liabCols.forEach(function(c) { subColsHTML += '<th class="eq-th-liab">' + c + '</th>'; });
+    }
+
+    subColsHTML += '<th class="eq-th-symbol">+</th>';
+    oeCols.forEach(function(c) { subColsHTML += '<th class="eq-th-eq">' + c + '</th>'; });
+
+    trHead2.innerHTML = subColsHTML;
+    thead.appendChild(trHead1);
+    thead.appendChild(trHead2);
+    table.appendChild(thead);
+
+    // 2. Table Body - Processing Rows & Running Balances
+    var tbody = document.createElement('tbody');
+
+    // Track running balance state for each column
+    var runningBalances = {};
+    assetCols.forEach(function(c) { runningBalances[c] = 0; });
+    liabCols.forEach(function(c) { runningBalances[c] = 0; });
+    oeCols.forEach(function(c) { runningBalances[c] = 0; });
+
+    parsedTxList.forEach(function(tx) {
+      var trTx = document.createElement('tr');
+      var rowDelta = {};
+
+      tx.effects.forEach(function(eff) {
+        var key = eff.accountName;
+        if (eff.category === 'OE' && !runningBalances.hasOwnProperty(key)) {
+          key = oeCols[0];
+        }
+        rowDelta[key] = (rowDelta[key] || 0) + eff.amount;
+      });
+
+      var txCellsHTML = '<td>T' + tx.txIndex + '</td><td class="eq-tx-desc">' + tx.text + '</td>';
+
+      // Asset columns
+      assetCols.forEach(function(c) {
+        var val = rowDelta[c];
+        if (val !== undefined && val !== 0) {
+          txCellsHTML += '<td>' + (val > 0 ? '+' : '') + fmt(val) + '</td>';
+          runningBalances[c] += val;
+        } else {
+          txCellsHTML += '<td>-</td>';
+        }
+      });
+
+      txCellsHTML += '<td class="eq-th-symbol">=</td>';
+
+      // Liabilities columns
+      if (liabCols.length === 0) {
+        txCellsHTML += '<td>-</td>';
+      } else {
+        liabCols.forEach(function(c) {
+          var val = rowDelta[c];
+          if (val !== undefined && val !== 0) {
+            txCellsHTML += '<td>' + (val > 0 ? '+' : '') + fmt(val) + '</td>';
+            runningBalances[c] += val;
+          } else {
+            txCellsHTML += '<td>-</td>';
+          }
+        });
+      }
+
+      txCellsHTML += '<td class="eq-th-symbol">+</td>';
+
+      // Equity columns
+      oeCols.forEach(function(c) {
+        var val = rowDelta[c];
+        if (val !== undefined && val !== 0) {
+          txCellsHTML += '<td>' + (val > 0 ? '+' : '') + fmt(val) + '</td>';
+          runningBalances[c] += val;
+        } else {
+          txCellsHTML += '<td>-</td>';
+        }
+      });
+
+      txCellsHTML += '<td>' + (tx.narration || '') + '</td>';
+      trTx.innerHTML = txCellsHTML;
+      tbody.appendChild(trTx);
+
+      // Running Balance Row after each transaction
+      var trBal = document.createElement('tr');
+      trBal.className = 'eq-bal-row';
+      var balCellsHTML = '<td colspan="2" class="eq-bal-label">Balance:</td>';
+
+      assetCols.forEach(function(c) {
+        balCellsHTML += '<td>' + fmt(runningBalances[c]) + '</td>';
+      });
+
+      balCellsHTML += '<td class="eq-th-symbol">=</td>';
+
+      if (liabCols.length === 0) {
+        balCellsHTML += '<td>0</td>';
+      } else {
+        liabCols.forEach(function(c) {
+          balCellsHTML += '<td>' + fmt(runningBalances[c]) + '</td>';
+        });
+      }
+
+      balCellsHTML += '<td class="eq-th-symbol">+</td>';
+
+      oeCols.forEach(function(c) {
+        balCellsHTML += '<td>' + fmt(runningBalances[c]) + '</td>';
+      });
+
+      balCellsHTML += '<td></td>';
+      trBal.innerHTML = balCellsHTML;
+      tbody.appendChild(trBal);
+    });
+
+    // 3. Final Total Row
+    var trTotal = document.createElement('tr');
+    trTotal.className = 'eq-total-row';
+    var totalCellsHTML = '<td colspan="2">Total</td>';
+
+    var totalAssets = 0;
+    assetCols.forEach(function(c) {
+      totalAssets += runningBalances[c];
+      totalCellsHTML += '<td>৳ ' + fmt(runningBalances[c]) + '</td>';
+    });
+
+    totalCellsHTML += '<td class="eq-th-symbol">=</td>';
+
+    var totalLiabilities = 0;
+    if (liabCols.length === 0) {
+      totalCellsHTML += '<td>৳ 0</td>';
+    } else {
+      liabCols.forEach(function(c) {
+        totalLiabilities += runningBalances[c];
+        totalCellsHTML += '<td>৳ ' + fmt(runningBalances[c]) + '</td>';
+      });
+    }
+
+    totalCellsHTML += '<td class="eq-th-symbol">+</td>';
+
+    var totalEquity = 0;
+    oeCols.forEach(function(c) {
+      totalEquity += runningBalances[c];
+      totalCellsHTML += '<td>৳ ' + fmt(runningBalances[c]) + '</td>';
+    });
+
+    totalCellsHTML += '<td></td>';
+    trTotal.innerHTML = totalCellsHTML;
+    tbody.appendChild(trTotal);
+
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    equationResultEl.appendChild(tableWrap);
+
+    // 4. Verification Banner & Summary Card
+    var isBalanced = Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01;
+    var diff = totalAssets - (totalLiabilities + totalEquity);
+
+    var summaryCard = document.createElement('div');
+    summaryCard.className = 'eq-summary-card';
+
+    var banner = document.createElement('div');
+    if (isBalanced) {
+      banner.className = 'result-banner ok';
+      banner.textContent = '✓ Accounting Equation Balanced (Assets = Liabilities + Owner\'s Equity)';
+    } else {
+      banner.className = 'result-banner bad';
+      banner.textContent = '⚠ Accounting Equation Not Balanced! Difference: ৳ ' + fmt(Math.abs(diff));
+    }
+
+    var metricsDiv = document.createElement('div');
+    metricsDiv.className = 'eq-summary-metrics';
+    metricsDiv.innerHTML = '' +
+      '<div class="eq-metric">Total Assets: <strong>৳ ' + fmt(totalAssets) + '</strong></div>' +
+      '<div class="eq-metric">Total Liabilities: <strong>৳ ' + fmt(totalLiabilities) + '</strong></div>' +
+      '<div class="eq-metric">Total Owner\'s Equity: <strong>৳ ' + fmt(totalEquity) + '</strong></div>';
+
+    summaryCard.appendChild(banner);
+    summaryCard.appendChild(metricsDiv);
+    equationResultEl.appendChild(summaryCard);
+  }
+
+  // Event Listeners for Accounting Equation Solver
+  var equationSolveBtn = document.getElementById('equationSolveBtn');
+  var equationClearAllBtn = document.getElementById('equationClearAllBtn');
+
+  if (equationSolveBtn) {
+    equationSolveBtn.addEventListener('click', solveAccountingEquation);
+  }
+
+  if (equationClearAllBtn) {
+    equationClearAllBtn.addEventListener('click', function() {
+      clearTransactions(equationTxContainer);
+      if (equationResultEl) equationResultEl.hidden = true;
+    });
+  }
+
+  // ==========================================
+  // ৯. গ্লোবাল ইভেন্ট ও নেভিগেশন মডিউল
   // ==========================================
   var historyToggleBtn = document.getElementById('historyToggle');
   if(historyToggleBtn){
