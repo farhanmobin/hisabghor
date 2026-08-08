@@ -65,7 +65,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -209,7 +209,6 @@
     return { key: 'cash', name: 'নগদ হিসাব (Cash A/C)' };
   }
 
-  // Relationship keywords for detecting counterparty / person names
   var REL_WORDS = ['নিকট হতে', 'কাছ থেকে', 'নিকট', 'হতে', 'বরাবর', 'from', 'to'];
 
   function extractPartyName(text) {
@@ -789,7 +788,6 @@
     var txList = container.querySelector('.tx-list');
     if (!txList) return;
 
-    // Prevent removing the last transaction - keep at least 1
     if (txList.querySelectorAll('.tx-item').length <= 1) {
       var textarea = txItemEl.querySelector('textarea');
       if (textarea) textarea.value = '';
@@ -842,7 +840,6 @@
       });
     }
 
-    // Initialize with Transaction 1
     clearTransactions(container);
   }
 
@@ -852,7 +849,6 @@
   var journalTxContainer = document.getElementById('journalTxContainer');
   var journalResultEl = document.getElementById('journalResult');
 
-  // Initialize the reusable multi-transaction system for Journal
   if (journalTxContainer) {
     initMultiTxComponent(journalTxContainer);
   }
@@ -952,7 +948,6 @@
     renderMultipleJournals(results);
   }
 
-  // ইভেন্ট লিসেনার সেটআপ
   var journalBtn = document.getElementById('journalBtn');
   var journalClearBtn = document.getElementById('journalClearBtn');
 
@@ -966,7 +961,6 @@
     });
   }
 
-  // কুইক এক্সাম্পল চিপস (Quick Examples)
   var JOURNAL_EXAMPLES = [
     'Capital Tk.500000',
     'Cash purchase furniture Tk.100000',
@@ -974,7 +968,7 @@
     'Mr. Hafiz invested cash Tk. 500000 and building Tk. 200000 into the business.',
     'মবিনের নিকট হতে পণ্য ক্রয় ১০০০ টাকা',
     'করিমের নিকট পণ্য বিক্রয় ৩০০০ টাকা',
-    'নগদে পণ্য বিক্রয় ২০۰۰ টাকা',
+    'নগদে পণ্য বিক্রয় ২০০০০ টাকা',
     'Cash purchase 1000'
   ];
 
@@ -994,7 +988,7 @@
   }
 
   // ==========================================
-  // ৮. ACCOUNTING EQUATION SOLVER (STEP 3 IMPLEMENTATION)
+  // ৮. ACCOUNTING EQUATION SOLVER
   // ==========================================
 
   var equationTxContainer = document.getElementById('equationTxContainer');
@@ -1007,7 +1001,7 @@
   function classifyAccount(accName, textContext) {
     var clean = (accName || '').toLowerCase();
     
-    // Check specific specific assets first
+    // Check Asset categories
     if (clean.includes('furniture') || clean.includes('আসবাবপত্র')) {
       return { category: 'A', name: 'Furniture' };
     }
@@ -1027,15 +1021,15 @@
       return { category: 'A', name: 'Cash' };
     }
     if (clean.includes('receivable') || clean.includes('debtor') || clean.includes('দেনাদার')) {
-      return { category: 'A', name: 'Accounts Receivable' };
+      return { category: 'A', name: 'Debtors / Accounts Receivable' };
     }
     if (clean.includes('prepaid') || clean.includes('অগ্রিম')) {
       return { category: 'A', name: clean.includes('insurance') ? 'Prepaid Insurance' : 'Prepaid Expense' };
     }
 
-    // Check Liabilities
+    // Check Liability categories
     if (clean.includes('payable') || clean.includes('creditor') || clean.includes('পাওনাদার')) {
-      return { category: 'L', name: 'Accounts Payable' };
+      return { category: 'L', name: 'Creditors / Accounts Payable' };
     }
     if (clean.includes('loan') || clean.includes('ঋণ')) {
       return { category: 'L', name: 'Bank Loan' };
@@ -1044,28 +1038,28 @@
       return { category: 'L', name: 'Unearned Revenue' };
     }
 
-    // Equity & Revenue/Expense/Drawings
+    // Check Equity
     if (clean.includes('capital') || clean.includes('মূলধন')) {
       return { category: 'OE', name: 'Owner\'s Equity' };
     }
     if (clean.includes('drawing') || clean.includes('উত্তোলন')) {
-      return { category: 'OE', name: 'Owner\'s Equity', isEquityEffect: true };
+      return { category: 'OE', name: 'Owner\'s Equity' };
     }
 
-    // Generic specific named receivables/payables (e.g. Rahim A/C)
+    // Contextual classification for specific parties
     var isSale = hasWord(textContext || '', SALES_KEYWORDS);
     var isPurchase = hasWord(textContext || '', PURCHASE_KEYWORDS);
 
-    if (isSale) {
-      return { category: 'A', name: 'Debtors (' + accName.replace(/\s*A\/C/i, '').trim() + ')' };
+    if (isSale && !hasWord(textContext || '', ['cash', 'নগদ'])) {
+      return { category: 'A', name: 'Debtors / Accounts Receivable' };
     }
-    if (isPurchase) {
-      return { category: 'L', name: 'Creditors (' + accName.replace(/\s*A\/C/i, '').trim() + ')' };
+    if (isPurchase && (hasWord(textContext || '', ['credit', 'ধারে', 'বাকিতে']) || extractPartyName(textContext || '').name)) {
+      return { category: 'L', name: 'Creditors / Accounts Payable' };
     }
 
-    // Default Fallbacks
+    // General Goods / Expense / Income defaults
     if (clean.includes('purchase') || clean.includes('ক্রয়')) {
-      return { category: 'A', name: 'Inventory/Goods' };
+      return { category: 'A', name: 'Goods / Inventory' };
     }
     if (clean.includes('expense') || clean.includes('rent') || clean.includes('salary') || clean.includes(' খরচ') || clean.includes('ভাড়া') || clean.includes('বেতন')) {
       return { category: 'OE', name: 'Owner\'s Equity' };
@@ -1078,7 +1072,6 @@
   }
 
   function calculateTransactionEffect(text) {
-    var amt = extractAmount(text) || 0;
     var entry = parseSingleJournal(text);
 
     if (!entry) {
@@ -1091,15 +1084,17 @@
     entry.debits.forEach(function(d) {
       var cls = classifyAccount(d.account, text);
       var impact = d.amount;
-      // Drawings & Expenses reduce Equity
+      
       if (cls.category === 'OE') {
         var isDraw = hasWord(text, ['উত্তোলন', 'drawing', 'drawings', 'withdrew']);
-        var isExp = hasWord(text, ['খরচ', 'expense', 'rent', 'salary', 'ভাড়া', 'বেতন', 'bill', 'utility', 'taxes', 'wages', 'maintanance']);
-        var isPurchaseExp = hasWord(text, PURCHASE_KEYWORDS) && !hasWord(text, ['furniture', 'equipment', 'building', 'land', 'machinery', 'computer', 'supplies']);
+        var isExp = hasWord(text, ['খরচ', 'expense', 'rent', 'salary', 'ভাড়া', 'বেতন', 'bill', 'utility', 'taxes', 'wages', 'maintenance', 'repair', 'repairs']);
+        var isPurchaseExp = hasWord(text, PURCHASE_KEYWORDS) && !hasWord(text, ['furniture', 'equipment', 'building', 'land', 'machinery', 'computer', 'supplies', 'আসবাবপত্র', 'যন্ত্রপাতি']);
+        
         if (isDraw || isExp || isPurchaseExp) {
           impact = -d.amount;
         }
       }
+      
       effects.push({
         category: cls.category,
         accountName: cls.name,
@@ -1110,16 +1105,16 @@
     // Process Credit
     var crCls = classifyAccount(entry.credit, text);
     var crImpact = entry.creditAmount;
+    
     if (crCls.category === 'A') {
-      // Credit to Asset means asset decreased
       crImpact = -entry.creditAmount;
     } else if (crCls.category === 'OE') {
-      // Check if it's sales/income (increases equity) or contra
       var isReturn = hasWord(text, DICT.return);
       if (isReturn) {
         crImpact = -entry.creditAmount;
       }
     }
+
     effects.push({
       category: crCls.category,
       accountName: crCls.name,
@@ -1148,7 +1143,7 @@
     var unparsedTxList = [];
     var assetColsMap = {};
     var liabColsMap = {};
-    var oeColsMap = { "Capital/Equity": true };
+    var oeColsMap = { "Owner's Equity": true };
 
     rawTxList.forEach(function(txText, index) {
       var effectObj = calculateTransactionEffect(txText);
@@ -1158,7 +1153,6 @@
         effectObj.txIndex = index + 1;
         parsedTxList.push(effectObj);
 
-        // Collect unique dynamic columns
         effectObj.effects.forEach(function(eff) {
           if (eff.category === 'A') assetColsMap[eff.accountName] = true;
           if (eff.category === 'L') liabColsMap[eff.accountName] = true;
@@ -1171,7 +1165,6 @@
     var liabCols = Object.keys(liabColsMap);
     var oeCols = Object.keys(oeColsMap);
 
-    // If no asset columns detected yet default to Cash
     if (assetCols.length === 0) assetCols.push('Cash');
 
     renderEquationResults(parsedTxList, unparsedTxList, assetCols, liabCols, oeCols);
@@ -1182,11 +1175,10 @@
     equationResultEl.hidden = false;
     equationResultEl.innerHTML = '';
 
-    // Render parsing errors if any
     if (unparsedTxList.length > 0) {
       var errDiv = document.createElement('div');
       errDiv.className = 'eq-errors';
-      var errHTML = '<strong>⚠️ নিম্নলিখিত লেনদেনগুলোর গাণিতিক প্রভাব নির্ণয় করা সম্ভব হয়নি:</strong><ul>';
+      var errHTML = '<strong>⚠️ Transaction ' + unparsedTxList.map(function(u){ return u.index; }).join(', ') + ': Unable to determine the accounting effect.</strong><ul>';
       unparsedTxList.forEach(function(u) {
         errHTML += '<li>Transaction ' + u.index + ': "' + u.text + '"</li>';
       });
@@ -1199,14 +1191,12 @@
       return;
     }
 
-    // Build Equation Table
     var tableWrap = document.createElement('div');
     tableWrap.className = 'eq-table-wrapper';
 
     var table = document.createElement('table');
     table.className = 'eq-table';
 
-    // 1. Header Group Row
     var thead = document.createElement('thead');
     var trHead1 = document.createElement('tr');
 
@@ -1240,10 +1230,8 @@
     thead.appendChild(trHead2);
     table.appendChild(thead);
 
-    // 2. Table Body - Processing Rows & Running Balances
     var tbody = document.createElement('tbody');
 
-    // Track running balance state for each column
     var runningBalances = {};
     assetCols.forEach(function(c) { runningBalances[c] = 0; });
     liabCols.forEach(function(c) { runningBalances[c] = 0; });
@@ -1263,7 +1251,6 @@
 
       var txCellsHTML = '<td>T' + tx.txIndex + '</td><td class="eq-tx-desc">' + tx.text + '</td>';
 
-      // Asset columns
       assetCols.forEach(function(c) {
         var val = rowDelta[c];
         if (val !== undefined && val !== 0) {
@@ -1276,7 +1263,6 @@
 
       txCellsHTML += '<td class="eq-th-symbol">=</td>';
 
-      // Liabilities columns
       if (liabCols.length === 0) {
         txCellsHTML += '<td>-</td>';
       } else {
@@ -1293,7 +1279,6 @@
 
       txCellsHTML += '<td class="eq-th-symbol">+</td>';
 
-      // Equity columns
       oeCols.forEach(function(c) {
         var val = rowDelta[c];
         if (val !== undefined && val !== 0) {
@@ -1308,7 +1293,7 @@
       trTx.innerHTML = txCellsHTML;
       tbody.appendChild(trTx);
 
-      // Running Balance Row after each transaction
+      // Balance Row
       var trBal = document.createElement('tr');
       trBal.className = 'eq-bal-row';
       var balCellsHTML = '<td colspan="2" class="eq-bal-label">Balance:</td>';
@@ -1338,7 +1323,7 @@
       tbody.appendChild(trBal);
     });
 
-    // 3. Final Total Row
+    // Total Row
     var trTotal = document.createElement('tr');
     trTotal.className = 'eq-total-row';
     var totalCellsHTML = '<td colspan="2">Total</td>';
@@ -1377,7 +1362,6 @@
     tableWrap.appendChild(table);
     equationResultEl.appendChild(tableWrap);
 
-    // 4. Verification Banner & Summary Card
     var isBalanced = Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01;
     var diff = totalAssets - (totalLiabilities + totalEquity);
 
@@ -1405,7 +1389,6 @@
     equationResultEl.appendChild(summaryCard);
   }
 
-  // Event Listeners for Accounting Equation Solver
   var equationSolveBtn = document.getElementById('equationSolveBtn');
   var equationClearAllBtn = document.getElementById('equationClearAllBtn');
 
@@ -1432,7 +1415,6 @@
     });
   }
 
-  // Navigation & Panel Switching Logic
   var navButtons = document.querySelectorAll('.nav-item[data-tool]');
   var panels = document.querySelectorAll('.tool-panel[data-panel]');
   var sidebar = document.getElementById('sidebar');
@@ -1451,7 +1433,6 @@
   }
 
   function switchModule(targetTool) {
-    // Update Active Nav Item State
     navButtons.forEach(function(b){ 
       if(b.getAttribute('data-tool') === targetTool) {
         b.classList.add('active');
@@ -1460,7 +1441,6 @@
       }
     });
 
-    // Display Only Selected Panel
     panels.forEach(function(p){
       p.hidden = (p.getAttribute('data-panel') !== targetTool);
     });
@@ -1469,12 +1449,10 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // Sidebar Controls
   if(hamburgerBtn) hamburgerBtn.addEventListener('click', openSidebar);
   if(closeSidebarBtn) closeSidebarBtn.addEventListener('click', closeSidebar);
   if(sidebarOverlay) sidebarOverlay.addEventListener('click', closeSidebar);
 
-  // Nav Item Clicks
   navButtons.forEach(function(btn){
     btn.addEventListener('click', function(){
       var target = btn.getAttribute('data-tool');
@@ -1482,7 +1460,6 @@
     });
   });
 
-  // Dashboard Card Shortcuts
   var dashCards = document.querySelectorAll('.dash-card[data-switch]');
   dashCards.forEach(function(card){
     card.addEventListener('click', function(){
@@ -1491,7 +1468,6 @@
     });
   });
 
-  // Equation Panel Event Handlers
   var calcBtn = document.getElementById('calcBtn');
   var clearBtn = document.getElementById('clearBtn');
   if(calcBtn){

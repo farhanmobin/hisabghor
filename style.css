@@ -86,7 +86,7 @@ html, body{
 }
 
 .header-right {
-  width: 32px; /* Placeholder spacing to balance header center */
+  width: 32px;
 }
 
 /* ---------- Sidebar Navigation ---------- */
@@ -743,82 +743,83 @@ button { font-family: inherit; cursor: pointer; border: none; }
   margin: 4px 0;
 }
 
+.eq-errors ul {
+  margin: 6px 0 0 20px;
+  padding: 0;
+}
+
 .eq-table-wrapper {
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: #fff;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  box-shadow: var(--shadow);
 }
 
 .eq-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   text-align: center;
-  min-width: 600px;
+  min-width: 650px;
 }
 
 .eq-table th, .eq-table td {
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  padding: 8px 10px;
   white-space: nowrap;
 }
 
-.eq-table th {
+.eq-table thead th {
   background: var(--paper);
   color: var(--ledger-green-dark);
   font-weight: 700;
 }
 
 .eq-th-category {
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  font-family: "Tiro Bangla", serif;
 }
 
-.eq-th-asset { background: #E4EFE3; }
-.eq-th-liab { background: #F8EFE4; }
-.eq-th-eq { background: #E4EFEF; }
-.eq-th-symbol { background: var(--paper); font-size: 1.1rem; }
+.eq-th-asset { background: #E8F4EC !important; color: #1B5E20 !important; }
+.eq-th-liab { background: #FFF8E1 !important; color: #E65100 !important; }
+.eq-th-eq { background: #E3F2FD !important; color: #0D47A1 !important; }
+.eq-th-symbol { background: var(--paper) !important; font-weight: bold; width: 30px; }
 
 .eq-tx-desc {
   text-align: left;
-  font-family: "Hind Siliguri", sans-serif;
   max-width: 220px;
-  white-space: normal !important;
-  word-wrap: break-word;
+  white-space: normal;
   font-size: 0.85rem;
 }
 
 .eq-bal-row {
-  background: #F4F8F3;
+  background: #F5F7F4;
   font-weight: 600;
+  font-family: "IBM Plex Mono", monospace;
 }
 
 .eq-bal-label {
   text-align: right;
-  font-style: italic;
+  font-weight: 700;
   color: var(--ink-soft);
+  font-family: "Hind Siliguri", sans-serif;
 }
 
 .eq-total-row {
-  background: var(--paper);
+  background: var(--ledger-green);
+  color: #fff;
   font-weight: 700;
-  font-size: 0.92rem;
-  border-top: 2px solid var(--ledger-green);
+  font-size: 0.95rem;
+  font-family: "IBM Plex Mono", monospace;
 }
 
 .eq-total-row td {
-  border-top: 2px solid var(--ledger-green-dark);
-  border-bottom: 2px double var(--ledger-green-dark);
+  border-color: var(--ledger-green-dark);
 }
 
 .eq-summary-card {
-  background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -829,47 +830,32 @@ button { font-family: inherit; cursor: pointer; border: none; }
   justify-content: space-around;
   flex-wrap: wrap;
   gap: 12px;
-  font-family: "IBM Plex Mono", monospace;
+  background: var(--paper);
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
   font-size: 0.95rem;
-  font-weight: 600;
 }
 
-.eq-metric {
-  background: #fff;
-  padding: 8px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+.eq-metric strong {
+  color: var(--ledger-green-dark);
+  font-family: "IBM Plex Mono", monospace;
 }
 
 /* ---------- Footer ---------- */
 .site-footer {
-  text-align: center;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  padding: 20px 0 30px;
   margin-top: auto;
+  text-align: center;
+  padding: 20px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
 }
 
 .feedback-link {
-  display: inline-block;
-  color: #fff;
-  background: var(--brass);
+  color: var(--ledger-green-dark);
   text-decoration: none;
-  font-weight: 600;
-  font-size: 0.92rem;
-  padding: 10px 22px;
-  border-radius: 8px;
-  transition: background 0.15s ease;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
-.feedback-link:hover { background: var(--brass-dark); }
-
-/* ---------- Responsive Adjustments ---------- */
-@media (max-width: 520px){
-  .tool-panel { padding: 20px 14px; }
-  .equation-row { flex-direction: column; align-items: stretch; }
-  .term { max-width: none; }
-  .operator { text-align: center; padding: 0; }
-  .tx-toolbar { flex-direction: column; align-items: stretch; }
-  .btn-add-tx, .btn-clear-tx { width: 100%; text-align: center; }
-}
+.feedback-link:hover { text-decoration: underline; }
