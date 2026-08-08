@@ -168,19 +168,22 @@
       <h2>📖 জার্নাল এন্ট্রি (Journal Entry)</h2>
     </div>
 
-    <div class="journal-input-row">
-      <label for="journalText">লেনদেনের বিবরণ লিখো (বাংলা / English)</label>
-      <textarea id="journalText" rows="2" placeholder="যেমনঃ নগদে পণ্য ক্রয় ১০০০ টাকা / Cash purchase 1000"></textarea>
-    </div>
-
-    <div class="term journal-amount">
-      <label for="journalAmount">পরিমাণ</label>
-      <span class="unit-note">টাকায় লিখুন</span>
-      <input type="number" id="journalAmount" inputmode="decimal" placeholder="০">
+    <!-- Common Reusable Multi-Transaction Input Component -->
+    <div class="multi-tx-container" id="journalTxContainer">
+      <div class="tx-list" id="journalTxList"></div>
+      
+      <div class="tx-toolbar">
+        <button type="button" class="btn-add-tx" id="journalAddTxBtn">
+          <span>+ Add Transaction</span>
+        </button>
+        <button type="button" class="btn-clear-tx" id="journalClearTxBtn">
+          <span>Clear All</span>
+        </button>
+      </div>
     </div>
 
     <div class="actions">
-      <button id="journalBtn" class="btn-primary">জার্নাল দেখাও</button>
+      <button id="journalBtn" class="btn-primary">Solve</button>
       <button id="journalClearBtn" class="btn-secondary">মুছে ফেলো</button>
     </div>
 

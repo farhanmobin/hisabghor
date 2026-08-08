@@ -65,7 +65,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -725,99 +725,255 @@
   ];
 
   // ==========================================
-  // ৬. জার্নাল এন্ট্রি রেন্ডারিং ও হ্যান্ডলিং
+  // ৬. Reusable Multi-Transaction Input Component
   // ==========================================
-  var journalTextEl = document.getElementById('journalText');
-  var journalAmountEl = document.getElementById('journalAmount');
-  var journalResultEl = document.getElementById('journalResult');
+  function renumberTransactions(container) {
+    if (!container) return;
+    var txList = container.querySelector('.tx-list');
+    if (!txList) return;
+    var items = txList.querySelectorAll('.tx-item');
 
-  function renderJournal(entry){
-    if(!entry){
-      journalResultEl.hidden = false;
-      journalResultEl.className = 'journal-result unmatched';
-      journalResultEl.innerHTML = 'দুঃখিত, এই লেনদেনটি চেনা যায়নি। অনুগ্রহ করে স্পষ্টভাবে "নগদে", "ধারে", "ক্রয়", "বিক্রয়", "প্রদান" বা "Cash", "Purchase", "Paid" শব্দ ব্যবহার করুন।';
+    items.forEach(function(item, index) {
+      var txNum = index + 1;
+      var titleEl = item.querySelector('.tx-title');
+      if (titleEl) {
+        titleEl.textContent = 'Transaction ' + txNum;
+      }
+      var textareaEl = item.querySelector('textarea');
+      if (textareaEl) {
+        textareaEl.setAttribute('placeholder', 'যেমনঃ Transaction ' + txNum + ' বিবরণ লিখুন');
+      }
+    });
+  }
+
+  function addTransaction(container, initialValue) {
+    if (!container) return;
+    var txList = container.querySelector('.tx-list');
+    if (!txList) return;
+
+    var txItem = document.createElement('div');
+    txItem.className = 'tx-item';
+
+    var headerEl = document.createElement('div');
+    headerEl.className = 'tx-header';
+
+    var titleEl = document.createElement('span');
+    titleEl.className = 'tx-title';
+
+    var removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-remove-tx';
+    removeBtn.innerHTML = '🗑 Remove';
+    removeBtn.addEventListener('click', function() {
+      removeTransaction(container, txItem);
+    });
+
+    headerEl.appendChild(titleEl);
+    headerEl.appendChild(removeBtn);
+
+    var textarea = document.createElement('textarea');
+    textarea.rows = 2;
+    textarea.value = initialValue || '';
+
+    txItem.appendChild(headerEl);
+    txItem.appendChild(textarea);
+    txList.appendChild(txItem);
+
+    renumberTransactions(container);
+  }
+
+  function removeTransaction(container, txItemEl) {
+    if (!container || !txItemEl) return;
+    var txList = container.querySelector('.tx-list');
+    if (!txList) return;
+
+    // Prevent removing the last transaction - keep at least 1
+    if (txList.querySelectorAll('.tx-item').length <= 1) {
+      var textarea = txItemEl.querySelector('textarea');
+      if (textarea) textarea.value = '';
       return;
     }
 
-    journalResultEl.hidden = false;
-    journalResultEl.className = 'journal-result';
-
-    var debitsHTML = entry.debits.map(function(d){
-      return '' +
-        '<div class="journal-row journal-debit">' +
-          '<span class="j-account">' + d.account + '</span>' +
-          '<span class="j-dr">Dr.</span>' +
-          '<span class="j-amt">৳ ' + fmt(d.amount) + '</span>' +
-        '</div>';
-    }).join('');
-
-    var creditHTML = '' +
-      '<div class="journal-row journal-credit">' +
-        '<span class="j-account">' + entry.credit + '</span>' +
-        '<span class="j-to">Cr.</span>' +
-        '<span class="j-amt">৳ ' + fmt(entry.creditAmount) + '</span>' +
-      '</div>';
-
-    journalResultEl.innerHTML =
-      '<div class="journal-entry">' +
-        debitsHTML +
-        creditHTML +
-      '</div>' +
-      '<p class="journal-note"><strong>Narration:</strong> ' + entry.narration + '</p>';
+    txItemEl.remove();
+    renumberTransactions(container);
   }
 
-  function runJournal(){
-    var text = journalTextEl.value.trim();
-    var amtInput = extractAmount(journalAmountEl.value);
-    
-    if(!text){
+  function clearTransactions(container) {
+    if (!container) return;
+    var txList = container.querySelector('.tx-list');
+    if (!txList) return;
+
+    txList.innerHTML = '';
+    addTransaction(container, '');
+  }
+
+  function getAllTransactions(container) {
+    if (!container) return [];
+    var txList = container.querySelector('.tx-list');
+    if (!txList) return [];
+
+    var textareas = txList.querySelectorAll('textarea');
+    var result = [];
+    textareas.forEach(function(ta) {
+      var val = ta.value.trim();
+      if (val) {
+        result.push(val);
+      }
+    });
+    return result;
+  }
+
+  function initMultiTxComponent(container) {
+    if (!container) return;
+    var addBtn = container.querySelector('.btn-add-tx');
+    var clearBtn = container.querySelector('.btn-clear-tx');
+
+    if (addBtn) {
+      addBtn.addEventListener('click', function() {
+        addTransaction(container, '');
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function() {
+        clearTransactions(container);
+      });
+    }
+
+    // Initialize with Transaction 1
+    clearTransactions(container);
+  }
+
+  // ==========================================
+  // ৭. জার্নাল এন্ট্রি রেন্ডারিং ও হ্যান্ডলিং
+  // ==========================================
+  var journalTxContainer = document.getElementById('journalTxContainer');
+  var journalResultEl = document.getElementById('journalResult');
+
+  // Initialize the reusable multi-transaction system for Journal
+  if (journalTxContainer) {
+    initMultiTxComponent(journalTxContainer);
+  }
+
+  function parseSingleJournal(text) {
+    var amt = extractAmount(text) || 0;
+    for (var i = 0; i < JOURNAL_RULES.length; i++) {
+      var rule = JOURNAL_RULES[i];
+      var isMatched = rule.match ? rule.match(text) : hasWord(text, rule.keywords);
+      if (isMatched) {
+        return rule.build(text, amt);
+      }
+    }
+    return null;
+  }
+
+  function renderMultipleJournals(results) {
+    if (!journalResultEl) return;
+
+    if (results.length === 0) {
       journalResultEl.hidden = false;
       journalResultEl.className = 'journal-result unmatched';
       journalResultEl.innerHTML = 'আগে লেনদেনের বিবরণ লিখো।';
       return;
     }
 
-    var extracted = extractAmount(text);
-    var amt = (extracted !== null && extracted > 0) ? extracted : (amtInput !== null && amtInput > 0 ? amtInput : 0);
+    journalResultEl.hidden = false;
+    journalResultEl.className = 'journal-result';
+    journalResultEl.innerHTML = '';
 
-    var entry = null;
-    for(var i = 0; i < JOURNAL_RULES.length; i++){
-      var rule = JOURNAL_RULES[i];
-      var isMatched = rule.match ? rule.match(text) : hasWord(text, rule.keywords);
-      if(isMatched){
-        entry = rule.build(text, amt);
-        break;
+    results.forEach(function(res, index) {
+      var block = document.createElement('div');
+      block.className = 'journal-entry-block';
+
+      var head = document.createElement('div');
+      head.className = 'journal-tx-head';
+      head.textContent = 'Transaction ' + (index + 1) + ': ' + res.text;
+      block.appendChild(head);
+
+      if (!res.entry) {
+        var unmatchedEl = document.createElement('p');
+        unmatchedEl.className = 'journal-result unmatched';
+        unmatchedEl.style.margin = '6px 0 0';
+        unmatchedEl.textContent = 'দুঃখিত, এই লেনদেনটি চেনা যায়নি। অনুগ্রহ করে স্পষ্টভাবে "নগদে", "ধারে", "ক্রয়", "বিক্রয়", "প্রদান" বা "Cash", "Purchase", "Paid" শব্দ ব্যবহার করুন।';
+        block.appendChild(unmatchedEl);
+      } else {
+        var entryContainer = document.createElement('div');
+        entryContainer.className = 'journal-entry';
+
+        var debitsHTML = res.entry.debits.map(function(d) {
+          return '' +
+            '<div class="journal-row journal-debit">' +
+              '<span class="j-account">' + d.account + '</span>' +
+              '<span class="j-dr">Dr.</span>' +
+              '<span class="j-amt">৳ ' + fmt(d.amount) + '</span>' +
+            '</div>';
+        }).join('');
+
+        var creditHTML = '' +
+          '<div class="journal-row journal-credit">' +
+            '<span class="j-account">' + res.entry.credit + '</span>' +
+            '<span class="j-to">Cr.</span>' +
+            '<span class="j-amt">৳ ' + fmt(res.entry.creditAmount) + '</span>' +
+          '</div>';
+
+        entryContainer.innerHTML = debitsHTML + creditHTML;
+
+        var noteEl = document.createElement('p');
+        noteEl.className = 'journal-note';
+        noteEl.innerHTML = '<strong>Narration:</strong> ' + res.entry.narration;
+
+        block.appendChild(entryContainer);
+        block.appendChild(noteEl);
       }
+
+      journalResultEl.appendChild(block);
+    });
+  }
+
+  function runJournal() {
+    var transactionsList = getAllTransactions(journalTxContainer);
+
+    if (transactionsList.length === 0) {
+      journalResultEl.hidden = false;
+      journalResultEl.className = 'journal-result unmatched';
+      journalResultEl.innerHTML = 'আগে লেনদেনের বিবরণ লিখো।';
+      return;
     }
 
-    renderJournal(entry);
+    var results = transactionsList.map(function(text) {
+      return {
+        text: text,
+        entry: parseSingleJournal(text)
+      };
+    });
+
+    renderMultipleJournals(results);
   }
 
   // ইভেন্ট লিসেনার সেটআপ
   var journalBtn = document.getElementById('journalBtn');
   var journalClearBtn = document.getElementById('journalClearBtn');
 
-  if(journalBtn){
+  if (journalBtn) {
     journalBtn.addEventListener('click', runJournal);
   }
-  if(journalClearBtn){
-    journalClearBtn.addEventListener('click', function(){
-      journalTextEl.value = '';
-      journalAmountEl.value = '';
-      journalResultEl.hidden = true;
+  if (journalClearBtn) {
+    journalClearBtn.addEventListener('click', function() {
+      clearTransactions(journalTxContainer);
+      if (journalResultEl) journalResultEl.hidden = true;
     });
   }
 
   // কুইক এক্সাম্পল চিপস (Quick Examples)
   var JOURNAL_EXAMPLES = [
+    'Capital Tk.500000',
+    'Cash purchase furniture Tk.100000',
+    'Rent paid Tk.5000',
     'Mr. Hafiz invested cash Tk. 500000 and building Tk. 200000 into the business.',
     'মবিনের নিকট হতে পণ্য ক্রয় ১০০০ টাকা',
     'করিমের নিকট পণ্য বিক্রয় ৩০০০ টাকা',
     'নগদে পণ্য বিক্রয় ২০০০ টাকা',
-    'Cash purchase 1000',
-    'বেতন প্রদান ৫০০০ টাকা',
-    'আসবাবপত্র ক্রয় ১০০০০ টাকা',
-    'ব্যাংকে জমা ৫০০০ টাকা'
+    'Cash purchase 1000'
   ];
 
   var chipRow = document.getElementById('journalChips');
@@ -829,17 +985,14 @@
       chip.className = 'chip';
       chip.textContent = ex;
       chip.addEventListener('click', function(){
-        journalTextEl.value = ex;
-        var ext = extractAmount(ex);
-        journalAmountEl.value = ext || 1000;
-        runJournal();
+        addTransaction(journalTxContainer, ex);
       });
       chipRow.appendChild(chip);
     });
   }
 
   // ==========================================
-  // ৭. গ্লোবাল ইভেন্ট ও নেভিগেশন মডিউল
+  // ৮. গ্লোবাল ইভেন্ট ও নেভিগেশন মডিউল
   // ==========================================
   var historyToggleBtn = document.getElementById('historyToggle');
   if(historyToggleBtn){
