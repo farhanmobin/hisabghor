@@ -747,11 +747,13 @@ button { font-family: inherit; cursor: pointer; border: none; }
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #fff;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.03);
 }
 
 .eq-table {
   width: 100%;
   border-collapse: collapse;
+  font-family: "Hind Siliguri", sans-serif;
   font-size: 0.88rem;
   text-align: center;
 }
@@ -762,42 +764,47 @@ button { font-family: inherit; cursor: pointer; border: none; }
   white-space: nowrap;
 }
 
-.eq-table thead th {
+.eq-table th {
   background: var(--paper);
   color: var(--ledger-green-dark);
   font-weight: 700;
 }
 
-.eq-th-category { font-size: 0.95rem; }
-.eq-th-asset { background: #E2EFE7 !important; }
-.eq-th-liab { background: #F9EBEA !important; }
-.eq-th-eq { background: #FEF9E7 !important; }
-.eq-th-symbol { width: 30px; font-weight: bold; background: var(--paper); }
+.eq-th-category {
+  font-size: 0.95rem;
+}
+
+.eq-th-asset { background: #E7F1E8; }
+.eq-th-liab { background: #F7EFE5; }
+.eq-th-eq { background: #EBF3F8; }
+.eq-th-symbol { font-weight: 700; color: var(--brass-dark); width: 30px; }
 
 .eq-tx-desc {
   text-align: left;
   max-width: 220px;
-  white-space: normal;
-  font-size: 0.84rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.eq-bal-row {
-  background: #F4F7F1;
+.eq-bal-row td {
+  background: #F4F8F3;
   font-weight: 600;
   font-family: "IBM Plex Mono", monospace;
 }
 
 .eq-bal-label {
   text-align: right;
-  font-family: "Hind Siliguri", sans-serif;
-  color: var(--ink-soft);
+  font-family: inherit;
+  color: var(--ledger-green-dark);
 }
 
-.eq-total-row {
+.eq-total-row td {
   background: var(--ledger-green);
   color: #fff;
   font-weight: 700;
   font-family: "IBM Plex Mono", monospace;
+  font-size: 0.92rem;
 }
 
 .eq-summary-card {
@@ -808,44 +815,40 @@ button { font-family: inherit; cursor: pointer; border: none; }
 
 .eq-summary-metrics {
   display: flex;
+  gap: 16px;
   justify-content: space-around;
-  gap: 12px;
-  flex-wrap: wrap;
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.eq-metric {
   font-size: 0.92rem;
+  color: var(--ink-soft);
 }
 
 .eq-metric strong {
-  font-family: "IBM Plex Mono", monospace;
   color: var(--ledger-green-dark);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 1rem;
 }
 
-/* ---------- Footer ---------- */
+/* ---------- Site Footer ---------- */
 .site-footer {
   text-align: center;
-  padding: 24px 16px;
+  padding: 16px;
   margin-top: auto;
 }
 
 .feedback-link {
   color: var(--ink-soft);
   text-decoration: none;
-  font-size: 0.88rem;
-  transition: color 0.2s ease;
+  font-size: 0.85rem;
 }
 
 .feedback-link:hover {
-  color: var(--ledger-green-dark);
   text-decoration: underline;
-}
-
-@media (max-width: 600px) {
-  .tool-panel { padding: 18px 12px; }
-  .term { min-width: 100%; max-width: 100%; }
-  .equation-row { flex-direction: column; align-items: stretch; }
-  .operator { text-align: center; padding: 0; }
-  .eq-summary-metrics { flex-direction: column; align-items: flex-start; gap: 6px; }
+  color: var(--ledger-green-dark);
 }

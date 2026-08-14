@@ -14,27 +14,24 @@
 
   // বাংলা সংখ্যাকে ইংরেজি সংখ্যায় রূপান্তর
   function bnToEnDigits(str){
+    if(!str) return '';
     var bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
-    return str.replace(/[০-৯]/g, function(w){
+    return str.toString().replace(/[০-৯]/g, function(w){
       return bn.indexOf(w);
     });
   }
 
-  // টেক্সট থেকে নির্ভুলভাবে টাকা/অর্থের পরিমাণ বের করার পুনঃব্যবহারযোগ্য সার্বজনীন ফাংশন
+  // টেক্সট থেকে মান বের করার ফাংশন
   function extractAmount(str){
     if(!str) return null;
 
-    // ১. বাংলা সংখ্যাকে ইংরেজি সংখ্যায় পরিবর্তন
     var text = bnToEnDigits(str);
-
-    // ২. কমা ( , ) মুছে ফেলা
     text = text.replace(/,/g, '');
 
-    // ৩. পরিমাণের একক বা Quantities মুছে ফেলা
+    // Quantities বাদ দেওয়ার রেজেক্স
     var qtyRegex = /\b\d+(\.\d+)?\s*(টি|pcs|piece|pieces|unit|units|কেজি|kg|বস্তা|বাক্স|carton|cartons|packet|packets|লিটার|liter|liters|ডজন|dozen)\b/gi;
     var textWithoutQty = text.replace(qtyRegex, '');
 
-    // ৪. মুদ্রার চিহ্ন বা কিওয়ার্ডের সাথে লেগে থাকা টাকা খোঁজা
     var currRegex = /(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:৳|tk\.?|bdt|taka|টাকা|টাকায়|টাকার)/i;
     var matchCurr = textWithoutQty.match(currRegex);
     if (matchCurr) {
@@ -42,7 +39,6 @@
       if (val) return parseFloat(val);
     }
 
-    // ৫. বিকল্প ব্যবস্থা: প্রাপ্ত প্রথম অবশিষ্ট সংখ্যা
     var matchRemaining = textWithoutQty.match(/\d+(\.\d+)?/);
     if (matchRemaining) {
       return parseFloat(matchRemaining[0]);
@@ -65,7 +61,7 @@
     }
     historyListEl.innerHTML = history.slice().reverse().map(function(row){
       var statusClass = row.ok ? 'ok' : 'bad';
-      var statusText = row.ok ? '✅ মিলেছে' : '❌ মিলেনি';
+      var statusText = row.ok ? '✅ মিলেছে' : '❌ মilenি';
       return '' +
         '<div class="history-row">' +
           '<span class="h-time">' + row.time + '</span>' +
@@ -316,7 +312,7 @@
   }
 
   var JOURNAL_RULES = [
-    // ১. ক্যাপিটাল / মূলধন (Compound Entry Support)
+    // ১. ক্যাপিটাল / মূলধন
     {
       keywords: ['মূলধন', 'ক্যাপিটাল', 'capital', 'invested', 'started business', 'বিনিয়োগ', 'ব্যবসা শুরু'],
       build: function(text, fallbackAmt){
@@ -452,7 +448,7 @@
     },
     // ৬. যন্ত্রপাতি / Equipment / Machinery
     {
-      keywords: ['যন্ত্রপাতি', 'কম্পিউটার', 'equipment', 'machinery', 'computer', 'मেশিন', 'মেশিন'],
+      keywords: ['যন্ত্রপাতি', 'কম্পিউটার', 'equipment', 'machinery', 'computer', 'মেশিন'],
       build: function(text, fallbackAmt){
         var m = getMode(text);
         var cr = m.key === 'credit' ? 'পাওনাদার হিসাব (Accounts Payable A/C)' : m.name;
@@ -580,80 +576,7 @@
         };
       }
     },
-    // ১৩. কুঋণ ও অনাদায়ী দেনা / Bad Debts
-    {
-      keywords: ['কুঋণ', 'অনাদায়ী দেনা', 'bad debt', 'bad debts', 'uncollectible'],
-      build: function(text, fallbackAmt){
-        return {
-          debits: [{ account: 'কুঋণ খরচ হিসাব (Bad Debts Expense A/C)', amount: fallbackAmt }],
-          credit: 'দেনাদার হিসাব (Accounts Receivable A/C)',
-          creditAmount: fallbackAmt,
-          note: 'Being bad debt written off.',
-          narration: '(Being bad debt written off.)'
-        };
-      }
-    },
-    // ১৪. অবচয় / Depreciation
-    {
-      keywords: ['অবচয়', 'depreciation'],
-      build: function(text, fallbackAmt){
-        return {
-          debits: [{ account: 'অবচয় খরচ হিসাব (Depreciation Expense A/C)', amount: fallbackAmt }],
-          credit: 'পুঞ্জীভূত অবচয় হিসাব (Accumulated Depreciation A/C)',
-          creditAmount: fallbackAmt,
-          note: 'Being depreciation recorded.',
-          narration: '(Being depreciation expense recorded.)'
-        };
-      }
-    },
-    // ১৫. বীমা / Insurance
-    {
-      keywords: ['বীমা', 'বিমা', 'insurance'],
-      build: function(text, fallbackAmt){
-        var m = getMode(text);
-        if(hasWord(text, DICT.advance)){
-          return {
-            debits: [{ account: 'অগ্রিম বীমা হিসাব (Prepaid Insurance A/C)', amount: fallbackAmt }],
-            credit: m.name,
-            creditAmount: fallbackAmt,
-            note: 'Being prepaid insurance paid.',
-            narration: '(Being prepaid insurance paid.)'
-          };
-        }
-        return {
-          debits: [{ account: 'বীমা খরচ হিসাব (Insurance Expense A/C)', amount: fallbackAmt }],
-          credit: m.name,
-          creditAmount: fallbackAmt,
-          note: 'Being insurance paid.',
-          narration: '(Being insurance expense paid.)'
-        };
-      }
-    },
-    // ১৬. সেবা আয় / Service Revenue
-    {
-      keywords: ['সেবা আয়', 'সেবা প্রদান', 'service fee', 'service revenue', 'provided service', 'rendered service'],
-      build: function(text, fallbackAmt){
-        var m = getMode(text);
-        var dr = hasWord(text, DICT.credit) ? 'দেনাদার হিসাব (Accounts Receivable A/C)' : m.name;
-        if(hasWord(text, DICT.advance)){
-          return {
-            debits: [{ account: m.name, amount: fallbackAmt }],
-            credit: 'অনুপার্জিত সেবা আয় হিসাব (Unearned Revenue A/C)',
-            creditAmount: fallbackAmt,
-            note: 'Being unearned revenue received in advance.',
-            narration: '(Being revenue received in advance.)'
-          };
-        }
-        return {
-          debits: [{ account: dr, amount: fallbackAmt }],
-          credit: 'সেবা আয় হিসাব (Service Revenue A/C)',
-          creditAmount: fallbackAmt,
-          note: 'Being service rendered.',
-          narration: '(Being service rendered for fee.)'
-        };
-      }
-    },
-    // ১৭. সাধারণ খরচসমূহ (Expenses)
+    // ১৩. সাধারণ খরচসমূহ (Expenses)
     {
       keywords: [
         'বেতন', 'salary', 'salaries',
@@ -682,8 +605,6 @@
         else if(hasWord(text, ['মনিহারি', 'স্টেশনারি', 'stationery'])) expName = 'মনিহারি খরচ হিসাব (Stationery Expense A/C)';
         else if(hasWord(text, ['সুদ', 'interest'])) expName = isReceived ? 'সুদ আয় হিসাব (Interest Income A/C)' : 'সুদ খরচ হিসাব (Interest Expense A/C)';
         else if(hasWord(text, ['কমিশন', 'commission'])) expName = isReceived ? 'কমিশন আয় হিসাব (Commission Income A/C)' : 'কমিশন খরচ হিসাব (Commission Expense A/C)';
-        else if(hasWord(text, ['মেরামত', 'repair', 'repairs', 'maintenance'])) expName = 'মেরামত খরচ হিসাব (Repairs Expense A/C)';
-        else if(hasWord(text, ['কর', 'tax', 'taxes'])) expName = 'কর খরচ হিসাব (Tax Expense A/C)';
 
         if(isReceived){
           return {
@@ -692,25 +613,6 @@
             creditAmount: fallbackAmt,
             note: 'Being income received.',
             narration: '(Being income received.)'
-          };
-        }
-
-        if(hasWord(text, DICT.outstanding)){
-          return {
-            debits: [{ account: expName, amount: fallbackAmt }],
-            credit: 'বকেয়া খরচ হিসাব (Accrued Expense Payable A/C)',
-            creditAmount: fallbackAmt,
-            note: 'Being expense accrued but unpaid.',
-            narration: '(Being expense accrued but unpaid.)'
-          };
-        }
-        if(hasWord(text, DICT.advance)){
-          return {
-            debits: [{ account: 'অগ্রিম খরচ হিসাব (Prepaid Expense A/C)', amount: fallbackAmt }],
-            credit: m.name,
-            creditAmount: fallbackAmt,
-            note: 'Being expense paid in advance.',
-            narration: '(Being expense paid in advance.)'
           };
         }
 
@@ -988,7 +890,7 @@
   }
 
   // ==========================================
-  // ৮. ACCOUNTING EQUATION ENGINE (GENERALIZED)
+  // ৮. ACCOUNTING EQUATION ENGINE (PERPETUAL INVENTORY SYSTEM & GENERALIZED)
   // ==========================================
 
   var equationTxContainer = document.getElementById('equationTxContainer');
@@ -998,21 +900,75 @@
     initMultiTxComponent(equationTxContainer);
   }
 
-  // Generalized Transaction Analysis Engine
+  // টেক্সট থেকে বিক্রয় মূল্য ও ক্রয় মূল্য (Cost) নিষ্কাশন ফাংশন
+  function extractSaleAndCost(text) {
+    var cleanText = bnToEnDigits(text).replace(/,/g, '');
+    
+    // প্যাটার্ন ১: "বিক্রয় ৮০০০, যার ক্রয়মূল্য ৬০০০" / "sold 8000 cost 6000"
+    var costPattern = /(?:ক্রয়মূল্য|ক্রয় মূল্য|লাগত|cost|costing|cost price)\s*(?:Tk\.?|টাকা|৳)?\s*(\d+(?:\.\d+)?)/i;
+    var matchCost = cleanText.match(costPattern);
+    
+    var costAmt = null;
+    if (matchCost && matchCost[1]) {
+      costAmt = parseFloat(matchCost[1]);
+    } else {
+      // বিকল্প রেজেক্স: "costing Tk. 6000" ইত্যাদি
+      var revCostPattern = /(\d+(?:\.\d+)?)\s*(?:Tk\.?|টাকা|৳)?\s*(?:cost|costing|ক্রয়মূল্য)/i;
+      var matchRevCost = cleanText.match(revCostPattern);
+      if (matchRevCost && matchRevCost[1]) {
+        costAmt = parseFloat(matchRevCost[1]);
+      }
+    }
+
+    // বিক্রয় মূল্য নিষ্কাশন (Cost এর পরিমাণ বাদ দিয়ে প্রধান পরিমাণ ধরা)
+    var textWithoutCost = cleanText;
+    if (matchCost) textWithoutCost = textWithoutCost.replace(matchCost[0], '');
+    
+    var saleAmt = extractAmount(textWithoutCost);
+
+    return {
+      salePrice: saleAmt,
+      costPrice: costAmt
+    };
+  }
+
+  // একাধিক মূল্য পরিশোধ পদ্ধতি সহ ক্রয় মূল্য নিষ্কাশন (Mixed Purchase)
+  function extractPurchaseBreakdown(text) {
+    var cleanText = bnToEnDigits(text).replace(/,/g, '');
+    
+    var cashPattern = /(?:cash|নগদ|নগদে)\s*(?:Tk\.?|টাকা|৳)?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:Tk\.?|টাকা|৳)?\s*(?:cash|নগদ|নগদে)/i;
+    var creditPattern = /(?:account|credit|ধারে|বাকিতে)\s*(?:Tk\.?|টাকা|৳)?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:Tk\.?|টাকা|৳)?\s*(?:account|credit|ধারে|বাকিতে)/i;
+
+    var cashMatch = cleanText.match(cashPattern);
+    var creditMatch = cleanText.match(creditPattern);
+
+    var cashAmt = cashMatch ? parseFloat(cashMatch[1] || cashMatch[2]) : 0;
+    var creditAmt = creditMatch ? parseFloat(creditMatch[1] || creditMatch[2]) : 0;
+
+    var totalAmt = extractAmount(text) || 0;
+
+    if (cashAmt > 0 && creditAmt > 0) {
+      return { isMixed: true, cash: cashAmt, credit: creditAmt, total: cashAmt + creditAmt };
+    }
+
+    return { isMixed: false, total: totalAmt };
+  }
+
+  // Generalized Transaction Analysis Engine (Perpetual Inventory Reference)
   function analyzeTransaction(text) {
     var amount = extractAmount(text);
-    if (!amount) return null;
-
     var clean = text.toLowerCase();
 
-    // 1. Payment to Creditor (Payable)
-    if (hasWord(clean, ['creditor', 'creditors', 'accounts payable', 'পাওনাদার', 'পাওনাদারকে', 'পাওনা']) &&
-        hasWord(clean, ['paid', 'pay', 'payment', 'পরিশোধ', 'প্রদান', 'দেনা পরিশোধ'])) {
+    if (!amount && !hasWord(clean, ['sale', 'sales', 'sold', 'বিক্রয়', 'বিক্রি'])) return null;
+
+    // 1. Payment to Creditor (পাওনাদারকে পরিশোধ)
+    if ((hasWord(clean, ['creditor', 'creditors', 'accounts payable', 'a/p', 'পাওনাদার', 'পাওনাদারকে', 'সরবরাহকারী']) || extractPartyName(text).name) &&
+        hasWord(clean, ['paid', 'pay', 'payment', 'পরিশোধ', 'প্রদান', 'দেনা পরিশোধ', 'পরিশোধ করা হলো', 'দেওয়া হলো'])) {
       var isBankPay = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
       return {
         type: 'PAYMENT_CREDITOR',
         amount: amount,
-        debitAccount: 'Creditors',
+        debitAccount: 'Accounts Payable',
         debitCategory: 'L',
         creditAccount: isBankPay ? 'Bank' : 'Cash',
         creditCategory: 'A',
@@ -1020,24 +976,24 @@
       };
     }
 
-    // 2. Collection from Debtor (Receivable)
-    if (hasWord(clean, ['debtor', 'debtors', 'accounts receivable', 'দেনাদার', 'দেনাদারের', 'গ্রাহক', 'প্রাপ্য']) &&
-        hasWord(clean, ['received', 'receive', 'collected', 'collection', 'আদায়', 'পাওয়া', 'প্রাপ্তি'])) {
+    // 2. Collection from Debtor (দেনাদার হতে আদায়)
+    if ((hasWord(clean, ['debtor', 'debtors', 'accounts receivable', 'a/r', 'দেনাদার', 'দেনাদারের', 'গ্রাহক', 'প্রাপ্য']) || extractPartyName(text).name) &&
+        hasWord(clean, ['received', 'receive', 'collected', 'collection', 'আদায়', 'পাওয়া', 'প্রাপ্তি', 'পাওয়া গেল'])) {
       var isBankColl = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
       return {
         type: 'COLLECTION_DEBTOR',
         amount: amount,
         debitAccount: isBankColl ? 'Bank' : 'Cash',
         debitCategory: 'A',
-        creditAccount: 'Debtors',
+        creditAccount: 'Accounts Receivable',
         creditCategory: 'A',
         narration: 'Collected from debtor'
       };
     }
 
-    // 3. Cash Deposited into Bank
+    // 3. Cash Deposited into Bank (ব্যাংকে নগদ জমা)
     if (hasWord(clean, ['bank', 'ব্যাংক', 'ব্যাংকে']) &&
-        hasWord(clean, ['deposit', 'deposited', 'জমা', 'জমা দেওয়া'])) {
+        hasWord(clean, ['deposit', 'deposited', 'জমা', 'জমা দেওয়া', 'জমা দেওয়া হলো', 'খোলা হলো'])) {
       return {
         type: 'BANK_DEPOSIT',
         amount: amount,
@@ -1049,7 +1005,7 @@
       };
     }
 
-    // 4. Capital / Investment
+    // 4. Capital / Investment (মূলধন বিনিয়োগ)
     if (hasWord(clean, ['মূলধন', 'capital', 'invested', 'started business', 'বিনিয়োগ', 'ব্যবসা শুরু'])) {
       var isBankCap = hasWord(clean, ['bank', 'ব্যাংক', 'cheque']);
       return {
@@ -1057,105 +1013,110 @@
         amount: amount,
         debitAccount: isBankCap ? 'Bank' : 'Cash',
         debitCategory: 'A',
-        creditAccount: 'Capital',
+        creditAccount: "Owner's Equity",
         creditCategory: 'OE',
-        narration: 'Capital introduced'
+        narration: 'Owner invested capital'
       };
     }
 
-    // 5. Loan Received
-    if (hasWord(clean, ['ঋণ', 'loan', 'borrowed']) && !hasWord(clean, ['paid', 'repaid', 'পরিশোধ', 'শোধ'])) {
-      var isBankLoanDep = hasWord(clean, ['deposited into bank', 'ব্যাংকে জমা', 'bank account']);
-      var isBankLoanName = hasWord(clean, ['bank loan', 'ব্যাংক ঋণ']);
+    // 5. Borrowed Loan / Notes Payable (ঋণ গ্রহণ)
+    if (hasWord(clean, ['ঋণ', 'loan', 'borrowed', 'note', 'notes payable']) && !hasWord(clean, ['paid', 'repaid', 'পরিশোধ', 'শোধ'])) {
+      var isNotes = hasWord(clean, ['note', 'notes payable', 'নোট']);
+      var isBankLoanDep = hasWord(clean, ['bank', 'ব্যাংক']);
       return {
         type: 'LOAN',
         amount: amount,
-        debitAccount: isBankLoanDep ? 'Bank' : 'Cash',
+        debitAccount: isBankLoanDep ? 'Cash' : 'Cash', // default Cash unless specified
         debitCategory: 'A',
-        creditAccount: isBankLoanName ? 'Bank Loan' : 'Loan',
+        creditAccount: isNotes ? 'Notes Payable' : 'Notes Payable',
         creditCategory: 'L',
-        narration: 'Loan received'
+        narration: 'Borrowed money / Loan'
       };
     }
 
-    // 6. Asset Purchase (Furniture, Machinery, Building, Vehicle, Computer, Equipment, Supplies, Land)
+    // 6. Sales Return (বিক্রয় ফেরত - Perpetual System)
+    if (hasWord(clean, ['sales return', 'returned merchandise', 'customer returned', 'বিক্রয় ফেরত', 'ফেরত এলো', 'ফেরত এসেছে'])) {
+      var sc = extractSaleAndCost(text);
+      var isCreditReturn = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || extractSalePartyName(text) !== null;
+      return {
+        type: 'SALES_RETURN',
+        salePrice: sc.salePrice || amount,
+        costPrice: sc.costPrice || 0,
+        settlement: isCreditReturn ? 'Accounts Receivable' : 'Cash',
+        narration: 'Sales return recorded'
+      };
+    }
+
+    // 7. Sales of Merchandise (পণ্য বিক্রয় - Perpetual Inventory System)
+    if (hasWord(clean, ['sale', 'sales', 'sold', 'বিক্রয়', 'বিক্রি'])) {
+      var scData = extractSaleAndCost(text);
+      var isCreditS = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে', 'নিকট']) && !hasWord(clean, ['cash', 'নগদ', 'নগদে']);
+      var isBankS = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
+
+      return {
+        type: 'PERPETUAL_SALE',
+        salePrice: scData.salePrice,
+        costPrice: scData.costPrice,
+        debitAccount: isCreditS ? 'Accounts Receivable' : (isBankS ? 'Bank' : 'Cash'),
+        narration: 'Sold merchandise'
+      };
+    }
+
+    // 8. Fixed Asset Purchase (আসবাবপত্র, যন্ত্রপাতি, ইত্যাদি)
     var assetType = null;
     if (hasWord(clean, ['furniture', 'আসবাবপত্র'])) assetType = 'Furniture';
-    else if (hasWord(clean, ['machinery', 'machine', 'যন্ত্রপাতি', 'মেশিন'])) assetType = 'Machinery';
+    else if (hasWord(clean, ['machinery', 'machine', 'যন্ত্রপাতি', 'মেশিন'])) assetType = 'Equipment';
+    else if (hasWord(clean, ['equipment', 'সরঞ্জাম'])) assetType = 'Equipment';
     else if (hasWord(clean, ['building', 'দালানকোঠা', 'ভবন'])) assetType = 'Building';
-    else if (hasWord(clean, ['vehicle', 'গাড়ি'])) assetType = 'Vehicle';
-    else if (hasWord(clean, ['computer', 'কম্পিউটার'])) assetType = 'Computer';
-    else if (hasWord(clean, ['equipment'])) assetType = 'Equipment';
+    else if (hasWord(clean, ['vehicle', 'delivery van', 'গাড়ি', 'ভ্যান'])) assetType = 'Vehicle';
     else if (hasWord(clean, ['supplies', 'সাপ্লাইজ'])) assetType = 'Supplies';
-    else if (hasWord(clean, ['land', 'জমি'])) assetType = 'Land';
+    else if (hasWord(clean, ['prepaid rent', 'অগ্রিম ভাড়া'])) assetType = 'Prepaid Rent';
 
-    if (assetType && (hasWord(clean, ['purchase', 'purchased', 'bought', 'ক্রয়', 'কেনা']) || true)) {
-      var isCreditAsset = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || extractPartyName(text).name !== null;
+    if (assetType) {
+      var isCreditAsset = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']);
       if (hasWord(clean, ['cash', 'নগদ', 'নগদে'])) isCreditAsset = false;
-      var isBankAsset = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
 
       return {
         type: 'ASSET_PURCHASE',
         amount: amount,
         debitAccount: assetType,
         debitCategory: 'A',
-        creditAccount: isCreditAsset ? 'Creditors' : (isBankAsset ? 'Bank' : 'Cash'),
+        creditAccount: isCreditAsset ? 'Accounts Payable' : 'Cash',
         creditCategory: isCreditAsset ? 'L' : 'A',
         narration: assetType + ' purchased'
       };
     }
 
-    // 7. Purchase of Goods / Inventory (Periodic System)
-    if (hasWord(clean, ['goods', 'panno', 'পণ্য', 'মাল', 'দ্রব্য']) && hasWord(clean, ['purchase', 'purchased', 'bought', 'ক্রয়'])) {
-      var isCreditGoods = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || extractPartyName(text).name !== null;
-      if (hasWord(clean, ['cash', 'নগদ', 'নগদে'])) isCreditGoods = false;
-      var isBankGoods = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
+    // 9. Merchandise Purchase (পণ্য ক্রয় - Asset Transaction)
+    if (hasWord(clean, ['merchandise', 'goods', 'panno', 'পণ্য', 'মাল', 'দ্রব্য', 'purchased merchandise', 'bought merchandise']) ||
+        hasWord(clean, ['purchase', 'purchased', 'bought', 'ক্রয়'])) {
+      
+      var purchaseBreakdown = extractPurchaseBreakdown(text);
+      var party = extractPartyName(text);
+      var isCreditP = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || (!hasWord(clean, ['cash', 'নগদ']) && party.name !== null);
+
+      if (purchaseBreakdown.isMixed) {
+        return {
+          type: 'MIXED_PURCHASE_MERCHANDISE',
+          cashAmount: purchaseBreakdown.cash,
+          creditAmount: purchaseBreakdown.credit,
+          totalAmount: purchaseBreakdown.total,
+          narration: 'Purchased merchandise (Cash & Credit)'
+        };
+      }
 
       return {
-        type: 'PURCHASE_GOODS',
+        type: 'PURCHASE_MERCHANDISE',
         amount: amount,
-        debitAccount: 'Inventory',
+        debitAccount: 'Merchandise Inventory',
         debitCategory: 'A',
-        creditAccount: isCreditGoods ? 'Creditors' : (isBankGoods ? 'Bank' : 'Cash'),
-        creditCategory: isCreditGoods ? 'L' : 'A',
-        narration: 'Goods purchased'
+        creditAccount: isCreditP ? 'Accounts Payable' : 'Cash',
+        creditCategory: isCreditP ? 'L' : 'A',
+        narration: 'Purchased merchandise'
       };
     }
 
-    // General fallback for purchase
-    if (hasWord(clean, ['purchase', 'purchased', 'bought', 'ক্রয়'])) {
-      var isCreditPure = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || extractPartyName(text).name !== null;
-      if (hasWord(clean, ['cash', 'নগদ', 'নগদে'])) isCreditPure = false;
-
-      return {
-        type: 'PURCHASE_GOODS',
-        amount: amount,
-        debitAccount: 'Inventory',
-        debitCategory: 'A',
-        creditAccount: isCreditPure ? 'Creditors' : 'Cash',
-        creditCategory: isCreditPure ? 'L' : 'A',
-        narration: 'Goods purchased'
-      };
-    }
-
-    // 8. Sales of Goods (Periodic Inventory System — Inventory Remains Unchanged)
-    if (hasWord(clean, ['sale', 'sales', 'sold', 'বিক্রয়', 'বিক্রি'])) {
-      var isCreditSale = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে']) || extractSalePartyName(text) !== null;
-      if (hasWord(clean, ['cash', 'নগদ', 'নগদে'])) isCreditSale = false;
-      var isBankSale = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
-
-      return {
-        type: 'SALE',
-        amount: amount,
-        debitAccount: isCreditSale ? 'Debtors' : (isBankSale ? 'Bank' : 'Cash'),
-        debitCategory: 'A',
-        creditAccount: "Owner's Equity",
-        creditCategory: 'OE',
-        narration: 'Goods sold'
-      };
-    }
-
-    // 9. Drawings (Owner Withdrawal)
+    // 10. Drawings (উত্তোলন)
     if (hasWord(clean, ['drawing', 'drawings', 'withdrew', 'withdrawn', 'personal use', 'উত্তোলন', 'ব্যক্তিগত'])) {
       var isBankDraw = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
       return {
@@ -1165,21 +1126,23 @@
         debitCategory: 'OE',
         creditAccount: isBankDraw ? 'Bank' : 'Cash',
         creditCategory: 'A',
-        narration: 'Drawings by owner'
+        narration: 'Drawings for personal use'
       };
     }
 
-    // 10. Expenses
-    if (hasWord(clean, ['rent', 'salary', 'salaries', 'wages', 'electricity', 'utility', 'utilities', 'transport', 'advertising', 'insurance', 'office expense', 'ভাড়া', 'বেতন', 'মজুরি', 'বিদ্যুৎ', 'বিজ্ঞাপন', 'খরচ', 'প্রদান'])) {
+    // 11. Expenses (খরচ প্রদান)
+    if (hasWord(clean, ['rent', 'salary', 'salaries', 'wages', 'electricity', 'utility', 'utilities', 'transport', 'advertising', 'insurance', 'office expense', 'ভাড়া', 'বেতন', 'মজুরি', 'বিদ্যুৎ', 'বিজ্ঞাপন', 'খরচ', 'প্রদান', 'পরিশোধ'])) {
+      var isCreditExp = hasWord(clean, ['credit', 'on account', 'ধারে', 'বাকিতে', 'incurred on account']);
       var isBankExp = hasWord(clean, ['bank', 'cheque', 'ব্যাংক']);
+
       return {
         type: 'EXPENSE',
         amount: amount,
         debitAccount: "Owner's Equity",
         debitCategory: 'OE',
-        creditAccount: isBankExp ? 'Bank' : 'Cash',
-        creditCategory: 'A',
-        narration: 'Expense paid'
+        creditAccount: isCreditExp ? 'Accounts Payable' : (isBankExp ? 'Bank' : 'Cash'),
+        creditCategory: isCreditExp ? 'L' : 'A',
+        narration: 'Expense incurred/paid'
       };
     }
 
@@ -1200,25 +1163,63 @@
       effects.push({ category: 'A', accountName: analyzed.debitAccount, amount: analyzed.amount });
       effects.push({ category: 'L', accountName: analyzed.creditAccount, amount: analyzed.amount });
     } 
-    else if (analyzed.type === 'ASSET_PURCHASE' || analyzed.type === 'PURCHASE_GOODS') {
+    else if (analyzed.type === 'PURCHASE_MERCHANDISE') {
+      effects.push({ category: 'A', accountName: 'Merchandise Inventory', amount: analyzed.amount });
+      if (analyzed.creditCategory === 'L') {
+        effects.push({ category: 'L', accountName: 'Accounts Payable', amount: analyzed.amount });
+      } else {
+        effects.push({ category: 'A', accountName: 'Cash', amount: -analyzed.amount });
+      }
+    }
+    else if (analyzed.type === 'MIXED_PURCHASE_MERCHANDISE') {
+      effects.push({ category: 'A', accountName: 'Merchandise Inventory', amount: analyzed.totalAmount });
+      effects.push({ category: 'A', accountName: 'Cash', amount: -analyzed.cashAmount });
+      effects.push({ category: 'L', accountName: 'Accounts Payable', amount: analyzed.creditAmount });
+    }
+    else if (analyzed.type === 'ASSET_PURCHASE') {
       effects.push({ category: 'A', accountName: analyzed.debitAccount, amount: analyzed.amount });
       if (analyzed.creditCategory === 'L') {
-        effects.push({ category: 'L', accountName: analyzed.creditAccount, amount: analyzed.amount });
+        effects.push({ category: 'L', accountName: 'Accounts Payable', amount: analyzed.amount });
       } else {
-        effects.push({ category: 'A', accountName: analyzed.creditAccount, amount: -analyzed.amount });
+        effects.push({ category: 'A', accountName: 'Cash', amount: -analyzed.amount });
       }
     } 
-    else if (analyzed.type === 'SALE') {
-      effects.push({ category: 'A', accountName: analyzed.debitAccount, amount: analyzed.amount });
-      effects.push({ category: 'OE', accountName: "Owner's Equity", amount: analyzed.amount });
-    } 
+    else if (analyzed.type === 'PERPETUAL_SALE') {
+      var saleVal = analyzed.salePrice || 0;
+      var costVal = analyzed.costPrice;
+
+      // Selling Price effect
+      effects.push({ category: 'A', accountName: analyzed.debitAccount, amount: saleVal });
+
+      if (costVal !== null && costVal !== undefined) {
+        // Perpetual Inventory Cost & Margin effect
+        effects.push({ category: 'A', accountName: 'Merchandise Inventory', amount: -costVal });
+        var profitMargin = saleVal - costVal;
+        effects.push({ category: 'OE', accountName: "Owner's Equity", amount: profitMargin });
+      } else {
+        // Cost is missing: Do NOT assume selling price = cost price, do not reduce inventory automatically
+        effects.push({ category: 'OE', accountName: "Owner's Equity", amount: saleVal });
+      }
+    }
+    else if (analyzed.type === 'SALES_RETURN') {
+      var retSale = analyzed.salePrice || 0;
+      var retCost = analyzed.costPrice || 0;
+
+      effects.push({ category: 'A', accountName: analyzed.settlement, amount: -retSale });
+      if (retCost > 0) {
+        effects.push({ category: 'A', accountName: 'Merchandise Inventory', amount: retCost });
+        effects.push({ category: 'OE', accountName: "Owner's Equity", amount: -(retSale - retCost) });
+      } else {
+        effects.push({ category: 'OE', accountName: "Owner's Equity", amount: -retSale });
+      }
+    }
     else if (analyzed.type === 'PAYMENT_CREDITOR') {
-      effects.push({ category: 'L', accountName: 'Creditors', amount: -analyzed.amount });
+      effects.push({ category: 'L', accountName: 'Accounts Payable', amount: -analyzed.amount });
       effects.push({ category: 'A', accountName: analyzed.creditAccount, amount: -analyzed.amount });
     } 
     else if (analyzed.type === 'COLLECTION_DEBTOR') {
       effects.push({ category: 'A', accountName: analyzed.debitAccount, amount: analyzed.amount });
-      effects.push({ category: 'A', accountName: 'Debtors', amount: -analyzed.amount });
+      effects.push({ category: 'A', accountName: 'Accounts Receivable', amount: -analyzed.amount });
     } 
     else if (analyzed.type === 'BANK_DEPOSIT') {
       effects.push({ category: 'A', accountName: 'Bank', amount: analyzed.amount });
@@ -1229,15 +1230,33 @@
       effects.push({ category: 'OE', accountName: "Owner's Equity", amount: -analyzed.amount });
     } 
     else if (analyzed.type === 'EXPENSE') {
-      effects.push({ category: 'A', accountName: analyzed.creditAccount, amount: -analyzed.amount });
+      if (analyzed.creditCategory === 'L') {
+        effects.push({ category: 'L', accountName: 'Accounts Payable', amount: analyzed.amount });
+      } else {
+        effects.push({ category: 'A', accountName: analyzed.creditAccount, amount: -analyzed.amount });
+      }
       effects.push({ category: 'OE', accountName: "Owner's Equity", amount: -analyzed.amount });
     }
 
     return {
       text: text,
       effects: effects,
-      narration: analyzed.narration
+      narration: analyzed.narration,
+      missingCost: (analyzed.type === 'PERPETUAL_SALE' && (analyzed.costPrice === null || analyzed.costPrice === undefined))
     };
+  }
+
+  // Account Header Normalization map
+  function normalizeAccountName(acc) {
+    var lower = acc.toLowerCase();
+    if (lower === 'cash' || lower === 'নগদ') return 'Cash';
+    if (lower === 'bank' || lower === 'ব্যাংক') return 'Bank';
+    if (lower.includes('receivable') || lower === 'a/r' || lower === 'debtors' || lower === 'দেনাদার') return 'Accounts Receivable';
+    if (lower.includes('inventory') || lower.includes('merchandise') || lower === 'পণ্য') return 'Merchandise Inventory';
+    if (lower.includes('payable') || lower === 'a/p' || lower === 'creditors' || lower === 'পাওনাদার') return 'Accounts Payable';
+    if (lower.includes('note') || lower.includes('n/p') || lower.includes('loan') || lower === 'ঋণ') return 'Notes Payable';
+    if (lower.includes('equity') || lower.includes('capital') || lower === 'মূলধন') return "Owner's Equity";
+    return acc;
   }
 
   function solveAccountingEquation() {
@@ -1266,9 +1285,11 @@
         parsedTxList.push(effectObj);
 
         effectObj.effects.forEach(function(eff) {
-          if (eff.category === 'A') assetColsMap[eff.accountName] = true;
-          if (eff.category === 'L') liabColsMap[eff.accountName] = true;
-          if (eff.category === 'OE') oeColsMap[eff.accountName] = true;
+          var normName = normalizeAccountName(eff.accountName);
+          eff.accountName = normName;
+          if (eff.category === 'A') assetColsMap[normName] = true;
+          if (eff.category === 'L') liabColsMap[normName] = true;
+          if (eff.category === 'OE') oeColsMap[normName] = true;
         });
       }
     });
@@ -1401,11 +1422,16 @@
         }
       });
 
-      txCellsHTML += '<td>' + (tx.narration || '') + '</td>';
+      var remarkText = tx.narration || '';
+      if (tx.missingCost) {
+        remarkText += ' (Cost Info Missing)';
+      }
+
+      txCellsHTML += '<td>' + remarkText + '</td>';
       trTx.innerHTML = txCellsHTML;
       tbody.appendChild(trTx);
 
-      // Balance Row
+      // Cumulative Balance Row
       var trBal = document.createElement('tr');
       trBal.className = 'eq-bal-row';
       var balCellsHTML = '<td colspan="2" class="eq-bal-label">Balance:</td>';
@@ -1435,7 +1461,7 @@
       tbody.appendChild(trBal);
     });
 
-    // Total Row
+    // Final Total Row
     var trTotal = document.createElement('tr');
     trTotal.className = 'eq-total-row';
     var totalCellsHTML = '<td colspan="2">Total</td>';
